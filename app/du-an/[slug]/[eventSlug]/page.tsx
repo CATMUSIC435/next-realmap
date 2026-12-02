@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import EventMapDynamic from "@/components/events/EventMapDynamic";
 import { fetchProjectBySlug } from "@/lib/projects";
-import { buildEventJsonLd } from "@/lib/seo";
+import { buildEventJsonLd, safeJsonLd } from "@/lib/seo";
 import { HCM_FALLBACK_COORDS, parseCoords, slugify } from "@/lib/utils";
 
 export const revalidate = 120;
@@ -66,9 +66,19 @@ export async function generateMetadata({
           : [],
         type: "website",
       },
+      twitter: {
+        card: "summary_large_image",
+        title: `${eventTitle} - ${projectNameText}`,
+        description: descriptionText,
+        images: imageUrl ? [imageUrl] : [],
+      },
     };
   } catch {
-    return { title: "Bản Đồ Sự Kiện" };
+    return {
+      title: "Bản Đồ Sự Kiện",
+      description:
+        "Xem bản đồ chỉ đường và thông tin chi tiết sự kiện bất động sản trên DXMD RealMap.",
+    };
   }
 }
 
@@ -98,7 +108,7 @@ export default async function EventPage({
     <div className="h-dvh w-screen bg-gray-50 overflow-hidden">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }}
       />
 
       <article className="sr-only" aria-label={`Sự kiện ${cleanEvent.name_event || project.title}`}>

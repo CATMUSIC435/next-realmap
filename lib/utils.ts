@@ -226,11 +226,18 @@ export function haversineDistanceKm(a: Coords, b: Coords): number {
 
 export function getOptimizedThumbUrl(src: string, width = 128, quality = 75): string {
   if (!src) return DEFAULT_PROJECT_IMAGE;
-  if (src.startsWith("/")) return src;
-  if (src.startsWith("https://dxmdvietnam.vn") || src.startsWith("http://dxmdvietnam.vn")) {
-    return `/_next/image?url=${encodeURIComponent(src)}&w=${width}&q=${quality}`;
+  const cleaned = src.trim().replace(/["'()\\\r\n]/g, "");
+  if (!cleaned) return DEFAULT_PROJECT_IMAGE;
+  if (cleaned.startsWith("/")) return cleaned;
+  if (
+    cleaned.startsWith("https://dxmdvietnam.vn") ||
+    cleaned.startsWith("http://dxmdvietnam.vn")
+  ) {
+    return `/_next/image?url=${encodeURIComponent(cleaned)}&w=${width}&q=${quality}`;
   }
-  return src;
+  return cleaned.startsWith("https://") || cleaned.startsWith("http://")
+    ? cleaned
+    : DEFAULT_PROJECT_IMAGE;
 }
 
 export function formatDuration(seconds?: number | null): string | null {
@@ -246,6 +253,7 @@ export function normalizeUrl(url?: string | null): string | undefined {
   if (!url || typeof url !== "string") return undefined;
   const trimmed = url.trim();
   if (!trimmed) return undefined;
+  if (/^(javascript|data|vbscript|file):/i.test(trimmed)) return undefined;
   if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) return trimmed;
   return `https://${trimmed}`;
 }
@@ -259,8 +267,14 @@ export function sanitizePhoneHref(phone?: string | null): string | undefined {
 export function sanitizeHtml(html?: string | null): string {
   if (!html) return "";
   return html
-    .replace(/<(script|style|iframe|object|embed|form|meta|link)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
-    .replace(/<(script|style|iframe|object|embed|form|meta|link)\b[^>]*\/?>/gi, "")
-    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
-    .replace(/(href|src)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1="#"');
+    .replace(
+      /<(script|style|iframe|object|embed|form|meta|link|base|svg)\b[^>]*>[\s\S]*?<\/\1>/gi,
+      ""
+    )
+    .replace(/<(script|style|iframe|object|embed|form|meta|link|base)\b[^>]*\/?>/gi, "")
+    .replace(/\s(?:on[a-z]+|srcdoc)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(
+      /(href|src)\s*=\s*(?:"\s*(?:javascript|vbscript|data):[^"]*"|'\s*(?:javascript|vbscript|data):[^']*'|[^\s>]*(?:javascript|vbscript|data):[^\s>]*)/gi,
+      '$1="#"'
+    );
 }

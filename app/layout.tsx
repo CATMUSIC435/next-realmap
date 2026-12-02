@@ -63,7 +63,9 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Bản Đồ Bất Động Sản Tương Tác | DXMD Vietnam",
-    description: "Khám phá các dự án bất động sản qua không gian bản đồ mở. Xem chi tiết vị trí, nhà mẫu và tìm lộ trình di chuyển nhanh chóng.",
+    description:
+      "Khám phá các dự án bất động sản qua không gian bản đồ mở. Xem chi tiết vị trí, nhà mẫu và tìm lộ trình di chuyển nhanh chóng.",
+    images: ["https://dxmdvietnam.vn/wp-content/uploads/2023/10/banner-dxmd.jpg"],
   },
 };
 

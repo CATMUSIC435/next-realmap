@@ -587,16 +587,33 @@ const SingleProjectVideoSheet = ({
                   ) : (
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 w-full place-items-center">
                       {fbLinks.map((inputStr, idx) => {
-                        let iframeSrc = inputStr;
+                        let iframeSrc: string | null = null;
                         const srcMatch = inputStr.match(/src=["'](.*?)["']/i);
                         if (srcMatch) {
-                          iframeSrc = srcMatch[1].replace(/&amp;/g, "&");
+                          const candidate = srcMatch[1].replace(/&amp;/g, "&").trim();
+                          try {
+                            const parsed = new URL(candidate);
+                            if (
+                              parsed.protocol === "https:" &&
+                              (parsed.hostname === "www.facebook.com" ||
+                                parsed.hostname === "web.facebook.com") &&
+                              parsed.pathname.startsWith("/plugins/")
+                            ) {
+                              iframeSrc = parsed.toString();
+                            }
+                          } catch {
+                            iframeSrc = null;
+                          }
                         } else {
                           const validLink = inputStr.startsWith("http")
                             ? inputStr
                             : `https://${inputStr}`;
-                          iframeSrc = `https://www.facebook.com/plugins/post.php?href=${encodeURIComponent(validLink)}&show_text=true&width=500`;
+                          if (/^https?:\/\/(www\.|m\.|web\.)?(facebook\.com|fb\.watch)\//i.test(validLink)) {
+                            iframeSrc = `https://www.facebook.com/plugins/post.php?href=${encodeURIComponent(validLink)}&show_text=true&width=500`;
+                          }
                         }
+
+                        if (!iframeSrc) return null;
 
                         return (
                           <div

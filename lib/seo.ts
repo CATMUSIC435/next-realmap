@@ -1,6 +1,14 @@
 import { DEFAULT_HOTLINE, SITE_URL, parseCoords } from "@/lib/utils";
 import type { Coords, ProjectDetail, ProjectEvent, ProjectListItem } from "@/types/project";
 
+/**
+ * Safely serializes JSON-LD for `<script type="application/ld+json">`, escaping `<`
+ * so CMS content can never break out of the script tag (`</script>` XSS vector).
+ */
+export function safeJsonLd(data: unknown): string {
+  return JSON.stringify(data).replace(/</g, "\\u003c");
+}
+
 export interface ProjectFaq {
   question: string;
   answer: string;

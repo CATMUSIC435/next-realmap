@@ -1,8 +1,42 @@
 import { NextResponse } from "next/server";
+import dns from "node:dns/promises";
 import { decodeHtmlEntities } from "@/lib/utils";
 
 const MAX_HTML_BYTES = 200_000; // 200 KB is plenty for <head> OG/meta tags
+const MAX_URL_LENGTH = 2048;
 const FETCH_TIMEOUT_MS = 5_000;
+
+function isPrivateIp(ip: string): boolean {
+  const clean = ip.toLowerCase().replace(/^\[|\]$/g, "");
+  // IPv4-mapped IPv6 (e.g. ::ffff:127.0.0.1)
+  const mappedV4 = clean.match(/^::ffff:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/);
+  const target = mappedV4 ? mappedV4[1] : clean;
+
+  const ipv4Match = target.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4Match) {
+    const [a, b] = [Number(ipv4Match[1]), Number(ipv4Match[2])];
+    if (a === 10 || a === 127 || a === 0) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    if (a >= 224) return true;
+    return false;
+  }
+
+  if (
+    target === "::1" ||
+    target === "::" ||
+    target.startsWith("fc") ||
+    target.startsWith("fd") ||
+    target.startsWith("fe80:") ||
+    target.startsWith("ff")
+  ) {
+    return true;
+  }
+
+  return false;
+}
 
 function isPrivateOrBlockedHost(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
@@ -16,34 +50,29 @@ function isPrivateOrBlockedHost(hostname: string): boolean {
   ) {
     return true;
   }
-
-  // IPv4 private, loopback, link-local (incl. AWS/GCP metadata 169.254.169.254)
-  const ipv4Match = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (ipv4Match) {
-    const [a, b] = [Number(ipv4Match[1]), Number(ipv4Match[2])];
-    if (a === 10 || a === 127 || a === 0) return true;
-    if (a === 169 && b === 254) return true;
-    if (a === 192 && b === 168) return true;
-    if (a === 172 && b >= 16 && b <= 31) return true;
-    if (a === 100 && b >= 64 && b <= 127) return true;
-  }
-
-  // IPv6 unique local / link-local
-  if (host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:")) {
-    return true;
-  }
-
-  return false;
+  return isPrivateIp(host);
 }
 
-function validatePublicHttpUrl(rawUrl: string): URL | null {
+async function resolveAndValidatePublicUrl(rawUrl: string): Promise<URL | null> {
+  if (!rawUrl || rawUrl.length > MAX_URL_LENGTH) return null;
   try {
     const parsed = new URL(rawUrl);
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
       return null;
     }
+    if (parsed.username || parsed.password) {
+      return null;
+    }
     if (isPrivateOrBlockedHost(parsed.hostname)) {
       return null;
+    }
+    // Resolve DNS to block DNS-rebinding / nip.io style SSRF to internal IPs
+    const records = await dns.lookup(parsed.hostname, { all: true });
+    if (!records || records.length === 0) return null;
+    for (const rec of records) {
+      if (isPrivateIp(rec.address)) {
+        return null;
+      }
     }
     return parsed;
   } catch {
@@ -83,7 +112,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Vui lòng cung cấp URL" }, { status: 400 });
   }
 
-  const safeUrl = validatePublicHttpUrl(rawUrl);
+  const safeUrl = await resolveAndValidatePublicUrl(rawUrl);
   if (!safeUrl) {
     return NextResponse.json({ error: "URL không hợp lệ hoặc không được phép" }, { status: 400 });
   }
@@ -101,8 +130,8 @@ export async function GET(request: Request) {
       next: { revalidate: 3600 },
     });
 
-    // Ensure redirect target is also a safe public HTTP(S) host
-    if (res.url && !validatePublicHttpUrl(res.url)) {
+    // Ensure redirect target also resolves strictly to a public HTTP(S) IP
+    if (res.url && !(await resolveAndValidatePublicUrl(res.url))) {
       return NextResponse.json({ error: "Đích chuyển hướng không được phép" }, { status: 400 });
     }
 

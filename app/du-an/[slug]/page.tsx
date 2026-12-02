@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import SingleMapDynamic from "@/components/SingleMapDynamic";
 import { fetchProjectBySlug, fetchProjectList } from "@/lib/projects";
-import { buildProjectFaqs, buildProjectJsonLd } from "@/lib/seo";
+import { buildProjectFaqs, buildProjectJsonLd, safeJsonLd } from "@/lib/seo";
 import { HCM_FALLBACK_COORDS, parseCoords } from "@/lib/utils";
 
 export const revalidate = 120;
@@ -112,7 +112,7 @@ export default async function ProjectSingleMapPage({
     <div className="h-dvh w-screen bg-gray-50 overflow-hidden">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }}
       />
 
       {/* SSR semantic content for Search Engines, Local SEO & AI Answer Engines */}

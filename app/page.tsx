@@ -1,7 +1,7 @@
 import Link from "next/link";
 import MapBoxDynamic from "@/components/MapBoxDynamic";
 import { fetchProjectList } from "@/lib/projects";
-import { buildHomeJsonLd } from "@/lib/seo";
+import { buildHomeJsonLd, safeJsonLd } from "@/lib/seo";
 import type { ProjectListItem } from "@/types/project";
 
 export const revalidate = 300;
@@ -22,7 +22,7 @@ export default async function Home() {
     <div className="flex h-dvh w-screen overflow-hidden font-sans bg-white dark:bg-black">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }}
       />
 
       <main className="relative h-full w-full">
