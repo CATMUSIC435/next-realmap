@@ -224,7 +224,7 @@ export function haversineDistanceKm(a: Coords, b: Coords): number {
   return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
 }
 
-export function getOptimizedThumbUrl(src: string, width = 128, quality = 75): string {
+export function getOptimizedThumbUrl(src: string, width = 128, quality = 72): string {
   if (!src) return DEFAULT_PROJECT_IMAGE;
   const cleaned = src.trim().replace(/["'()\\\r\n]/g, "");
   if (!cleaned) return DEFAULT_PROJECT_IMAGE;
@@ -233,11 +233,30 @@ export function getOptimizedThumbUrl(src: string, width = 128, quality = 75): st
     cleaned.startsWith("https://dxmdvietnam.vn") ||
     cleaned.startsWith("http://dxmdvietnam.vn")
   ) {
-    return `/_next/image?url=${encodeURIComponent(cleaned)}&w=${width}&q=${quality}`;
+    return `/api/thumb?url=${encodeURIComponent(cleaned)}&w=${width}&q=${quality}`;
   }
   return cleaned.startsWith("https://") || cleaned.startsWith("http://")
     ? cleaned
     : DEFAULT_PROJECT_IMAGE;
+}
+
+export function getMapPreviewUrl(params: {
+  lat: number;
+  lng: number;
+  zoom?: number;
+  w?: number;
+  h?: number;
+  pin?: boolean;
+}): string {
+  const sp = new URLSearchParams({
+    lat: params.lat.toFixed(5),
+    lng: params.lng.toFixed(5),
+    zoom: String(params.zoom ?? 11.5),
+    w: String(params.w ?? 800),
+    h: String(params.h ?? 600),
+  });
+  if (params.pin) sp.set("pin", "1");
+  return `/api/map-preview?${sp.toString()}`;
 }
 
 export function formatDuration(seconds?: number | null): string | null {

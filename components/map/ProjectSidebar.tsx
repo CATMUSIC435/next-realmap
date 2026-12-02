@@ -2,7 +2,6 @@
 import { useMapStore } from "@/hooks/useMapStore";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import Image from "next/image";
 import {
   Sparkles,
   X,
@@ -16,7 +15,7 @@ import {
   Loader2,
   View,
 } from "lucide-react";
-import { haversineDistanceKm } from "@/lib/utils";
+import { haversineDistanceKm, getOptimizedThumbUrl } from "@/lib/utils";
 import type { ProjectListItem } from "@/types/project";
 
 interface ProjectSidebarProps {
@@ -343,13 +342,17 @@ export default function ProjectSidebar({
                     }}
                   >
                     <div className="relative w-[58px] h-[44px] sm:w-[64px] sm:h-[48px] rounded-lg overflow-hidden shrink-0 shadow-sm border border-gray-100 bg-gray-100">
-                      <Image
-                        src={project.image}
-                        alt={project.title}
-                        fill
-                        sizes="(max-width: 640px) 58px, 64px"
-                        className="object-cover"
-                      />
+                      {isSidebarOpen && (
+                        <img
+                          src={getOptimizedThumbUrl(project.image, 160, 72)}
+                          alt={project.title}
+                          loading="lazy"
+                          decoding="async"
+                          width={64}
+                          height={48}
+                          className="w-full h-full object-cover"
+                        />
+                      )}
                       {project.has360 && (
                         <span className="absolute bottom-0.5 right-0.5 bg-emerald-700 text-white text-[8px] font-extrabold px-1 rounded leading-tight">
                           360°

@@ -185,6 +185,77 @@ function requestJsonOnce<T>(url: string, timeoutMs: number): Promise<T> {
   });
 }
 
+function requestRawOnce(
+  url: string,
+  timeoutMs: number
+): Promise<{ buffer: Buffer; contentType: string }> {
+  return new Promise((resolve, reject) => {
+    const req = https.get(
+      url,
+      {
+        agent: getWpAgent(),
+        timeout: timeoutMs,
+        headers: {
+          "User-Agent": "DXMD-RealMap/1.0",
+        },
+      },
+      (res) => {
+        const status = res.statusCode || 0;
+        const chunks: Buffer[] = [];
+        res.on("data", (chunk) => chunks.push(chunk));
+        res.on("end", () => {
+          const buffer = Buffer.concat(chunks);
+          if (status < 200 || status >= 300) {
+            return reject(new Error(`Upstream returned HTTP ${status} for ${url}`));
+          }
+          resolve({
+            buffer,
+            contentType: res.headers["content-type"] || "application/octet-stream",
+          });
+        });
+      }
+    );
+
+    req.on("timeout", () => {
+      req.destroy(new Error(`Upstream timeout after ${timeoutMs}ms`));
+    });
+    req.on("error", reject);
+  });
+}
+
+export async function wpFetchBuffer(
+  url: string,
+  timeoutMs = 10_000
+): Promise<{ buffer: Buffer; contentType: string }> {
+  const maxAttempts = 2;
+  let lastError: unknown;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await requestRawOnce(url, timeoutMs);
+    } catch (err: any) {
+      lastError = err;
+      const code = err?.code || err?.cause?.code;
+      if (
+        code === "UNABLE_TO_VERIFY_LEAF_SIGNATURE" ||
+        code === "UNABLE_TO_GET_ISSUER_CERT" ||
+        code === "UNABLE_TO_GET_ISSUER_CERT_LOCALLY"
+      ) {
+        const hostname = new URL(url).hostname;
+        const refreshed = await refreshLetsEncryptChainForHost(hostname);
+        if (refreshed) {
+          return await requestRawOnce(url, timeoutMs);
+        }
+        throw err;
+      }
+      if (attempt === maxAttempts) throw err;
+      await new Promise((r) => setTimeout(r, 300));
+    }
+  }
+
+  throw lastError;
+}
+
 export async function wpFetchJson<T>(url: string, timeoutMs = 10_000): Promise<T> {
   const maxAttempts = 3;
   let lastError: unknown;
