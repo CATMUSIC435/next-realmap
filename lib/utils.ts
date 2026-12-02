@@ -4,7 +4,7 @@ import type { Coords, ProjectAcf } from "@/types/project";
 
 export const DEFAULT_PROJECT_IMAGE = "/images/default-project.svg";
 export const HCM_FALLBACK_COORDS: Coords = { lat: 10.7769, lng: 106.7009 };
-export const SITE_URL = "https://dxmdvietnam.vn";
+export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://dxmd.vn";
 export const DEFAULT_HOTLINE = "0965.355.355";
 
 export function cn(...inputs: ClassValue[]) {

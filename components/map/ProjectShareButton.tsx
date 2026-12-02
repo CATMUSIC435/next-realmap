@@ -3,6 +3,7 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { Share2, Facebook, Twitter, Copy, Check, MessageCircle, QrCode } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { SITE_URL } from "@/lib/utils";
 
 interface ProjectShareButtonProps {
   slug: string;
@@ -19,7 +20,7 @@ export default function ProjectShareButton({
   const [isOpen, setIsOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [showQr, setShowQr] = useState(false);
-  const [currentUrl, setCurrentUrl] = useState(`https://dxmdvietnam.vn/du-an/${slug}`);
+  const [currentUrl, setCurrentUrl] = useState(`${SITE_URL}/du-an/${slug}`);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const syncCurrentUrl = useCallback(() => {
@@ -63,7 +64,7 @@ export default function ProjectShareButton({
   return (
     <div
       ref={menuRef}
-      className="absolute top-3.5 sm:top-4 right-3.5 sm:right-4 z-[60] flex flex-col items-center gap-2"
+      className="absolute top-3.5 sm:top-4 right-3.5 sm:right-4 z-20 flex flex-col items-center gap-2"
     >
       <button
         onClick={() => {

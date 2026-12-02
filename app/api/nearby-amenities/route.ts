@@ -98,7 +98,7 @@ async function fetchFromOverpass(
     )
     .join("");
 
-  const query = `[out:json][timeout:7];(${unionParts});out center tags 120;`;
+  const query = `[out:json][timeout:3];(${unionParts});out center tags 120;`;
 
   const res = await fetch("https://overpass-api.de/api/interpreter", {
     method: "POST",
@@ -107,7 +107,7 @@ async function fetchFromOverpass(
       "User-Agent": "DXMD-RealMap/1.0",
     },
     body: `data=${encodeURIComponent(query)}`,
-    signal: AbortSignal.timeout(7000),
+    signal: AbortSignal.timeout(2500),
     next: { revalidate: 86400 },
   });
 
@@ -242,28 +242,29 @@ export async function GET(request: Request) {
   let items: NearbyAmenityItem[] = [];
   let source: "osm" | "mapbox" = "osm";
 
-  try {
-    items = await fetchFromOverpass(lat, lng, radius, validCategory);
-  } catch (err) {
-    console.warn("Overpass API failed, falling back to Mapbox:", err);
-  }
+  // Run fast Overpass (2.5s cap) and Mapbox in parallel so response stays fast (~0.5-2.5s)
+  const [overpassRes, mapboxRes] = await Promise.allSettled([
+    fetchFromOverpass(lat, lng, radius, validCategory),
+    fetchFromMapboxFallback(lat, lng, radius, validCategory),
+  ]);
 
-  if (items.length < 3) {
-    const fallback = await fetchFromMapboxFallback(lat, lng, radius, validCategory);
-    if (items.length === 0) {
-      items = fallback;
-      source = "mapbox";
-    } else {
-      const seen = new Set(items.map((i) => `${i.category}:${i.name.toLowerCase()}`));
-      for (const f of fallback) {
-        const k = `${f.category}:${f.name.toLowerCase()}`;
-        if (!seen.has(k)) {
-          seen.add(k);
-          items.push(f);
-        }
+  const osmItems = overpassRes.status === "fulfilled" ? overpassRes.value : [];
+  const mbItems = mapboxRes.status === "fulfilled" ? mapboxRes.value : [];
+
+  if (osmItems.length > 0) {
+    items = [...osmItems];
+    const seen = new Set(items.map((i) => `${i.category}:${i.name.toLowerCase()}`));
+    for (const f of mbItems) {
+      const k = `${f.category}:${f.name.toLowerCase()}`;
+      if (!seen.has(k)) {
+        seen.add(k);
+        items.push(f);
       }
-      items.sort((a, b) => a.distanceKm - b.distanceKm);
     }
+    items.sort((a, b) => a.distanceKm - b.distanceKm);
+  } else {
+    items = mbItems;
+    source = "mapbox";
   }
 
   // Keep a balanced cap per category when querying "all"

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Be_Vietnam_Pro, Geist_Mono } from "next/font/google";
+import { SITE_URL } from "@/lib/utils";
 import "./globals.css";
 
 const beVietnamPro = Be_Vietnam_Pro({
@@ -16,7 +17,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://dxmdvietnam.vn"),
+  metadataBase: new URL(SITE_URL),
   title: {
     default: "Bản Đồ Bất Động Sản | DXMD Vietnam",
     template: "%s | Bản Đồ Bất Động Sản",
