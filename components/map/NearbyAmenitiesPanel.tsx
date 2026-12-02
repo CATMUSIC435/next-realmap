@@ -120,7 +120,9 @@ export default function NearbyAmenitiesPanel({
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = await res.json();
         const fetched: NearbyAmenityItem[] = Array.isArray(json.items) ? json.items : [];
-        amenitiesCache.set(cacheKey, fetched);
+        if (fetched.length > 0) {
+          amenitiesCache.set(cacheKey, fetched);
+        }
         if (!cancelled) {
           setItems(fetched);
         }

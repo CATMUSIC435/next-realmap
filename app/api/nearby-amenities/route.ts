@@ -24,37 +24,31 @@ export interface NearbyAmenityItem {
 
 const CATEGORY_META: Record<
   AmenityCategoryId,
-  { label: string; mapboxQuery: string; osmFilter: string }
+  { label: string; searchBoxCategories: string[] }
 > = {
   school: {
     label: "Trường học",
-    mapboxQuery: "trường học",
-    osmFilter: '["amenity"~"school|university|college|kindergarten"]',
+    searchBoxCategories: ["school", "university"],
   },
   hospital: {
     label: "Y tế / Bệnh viện",
-    mapboxQuery: "bệnh viện phòng khám",
-    osmFilter: '["amenity"~"hospital|clinic|pharmacy"]',
+    searchBoxCategories: ["hospital", "clinic"],
   },
   mall: {
     label: "Siêu thị / TTTM",
-    mapboxQuery: "siêu thị trung tâm thương mại",
-    osmFilter: '["shop"~"supermarket|mall|department_store|convenience"]',
+    searchBoxCategories: ["supermarket", "shopping_mall"],
   },
   park: {
     label: "Công viên",
-    mapboxQuery: "công viên",
-    osmFilter: '["leisure"~"park|garden|playground"]',
+    searchBoxCategories: ["park"],
   },
   bank: {
     label: "Ngân hàng",
-    mapboxQuery: "ngân hàng",
-    osmFilter: '["amenity"~"bank|atm"]',
+    searchBoxCategories: ["bank"],
   },
   cafe: {
     label: "Cafe / Ẩm thực",
-    mapboxQuery: "cafe nhà hàng",
-    osmFilter: '["amenity"~"cafe|restaurant"]',
+    searchBoxCategories: ["cafe", "restaurant"],
   },
 };
 
@@ -67,161 +61,88 @@ function estimateTimes(distanceKm: number) {
   };
 }
 
-function classifyOsmElement(tags: Record<string, string>): AmenityCategoryId | null {
-  const amenity = tags.amenity || "";
-  const shop = tags.shop || "";
-  const leisure = tags.leisure || "";
-
-  if (/school|university|college|kindergarten/.test(amenity)) return "school";
-  if (/hospital|clinic|pharmacy/.test(amenity)) return "hospital";
-  if (/supermarket|mall|department_store|convenience/.test(shop)) return "mall";
-  if (/park|garden|playground/.test(leisure)) return "park";
-  if (/bank|atm/.test(amenity)) return "bank";
-  if (/cafe|restaurant/.test(amenity)) return "cafe";
-  return null;
-}
-
-async function fetchFromOverpass(
+async function fetchCategoryFromSearchBox(
+  cat: AmenityCategoryId,
   lat: number,
   lng: number,
   radiusMeters: number,
-  category?: AmenityCategoryId
-): Promise<NearbyAmenityItem[]> {
-  const filters = category
-    ? [CATEGORY_META[category].osmFilter]
-    : Object.values(CATEGORY_META).map((c) => c.osmFilter);
-
-  const unionParts = filters
-    .map(
-      (f) =>
-        `node${f}(around:${radiusMeters},${lat},${lng});way${f}(around:${radiusMeters},${lat},${lng});`
-    )
-    .join("");
-
-  const query = `[out:json][timeout:3];(${unionParts});out center tags 120;`;
-
-  const res = await fetch("https://overpass-api.de/api/interpreter", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/x-www-form-urlencoded",
-      "User-Agent": "DXMD-RealMap/1.0",
-    },
-    body: `data=${encodeURIComponent(query)}`,
-    signal: AbortSignal.timeout(2500),
-    next: { revalidate: 86400 },
-  });
-
-  if (!res.ok) throw new Error(`Overpass HTTP ${res.status}`);
-  const json = await res.json();
-  const elements = Array.isArray(json.elements) ? json.elements : [];
-
-  const seen = new Set<string>();
-  const items: NearbyAmenityItem[] = [];
-
-  for (const el of elements) {
-    const tags: Record<string, string> = el.tags || {};
-    const name = (tags["name:vi"] || tags.name || "").trim();
-    if (!name || name.length < 2) continue;
-
-    const pLat = typeof el.lat === "number" ? el.lat : el.center?.lat;
-    const pLng = typeof el.lon === "number" ? el.lon : el.center?.lon;
-    if (typeof pLat !== "number" || typeof pLng !== "number") continue;
-
-    const cat = category || classifyOsmElement(tags);
-    if (!cat) continue;
-
-    const dedupeKey = `${cat}:${name.toLowerCase()}`;
-    if (seen.has(dedupeKey)) continue;
-    seen.add(dedupeKey);
-
-    const distanceKm = haversineDistanceKm({ lat, lng }, { lat: pLat, lng: pLng });
-    const { driveMinutes, walkMinutes } = estimateTimes(distanceKm);
-    const street = [tags["addr:housenumber"], tags["addr:street"], tags["addr:suburb"]]
-      .filter(Boolean)
-      .join(" ");
-
-    items.push({
-      id: `osm-${el.type}-${el.id}`,
-      name,
-      category: cat,
-      categoryLabel: CATEGORY_META[cat].label,
-      address: street || undefined,
-      lat: pLat,
-      lng: pLng,
-      distanceKm: Number(distanceKm.toFixed(2)),
-      driveMinutes,
-      walkMinutes,
-    });
-  }
-
-  return items.sort((a, b) => a.distanceKm - b.distanceKm);
-}
-
-async function fetchFromMapboxFallback(
-  lat: number,
-  lng: number,
-  radiusMeters: number,
-  category?: AmenityCategoryId
+  limitPerQuery: number
 ): Promise<NearbyAmenityItem[]> {
   const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
   if (!token) return [];
 
-  const catsToQuery: AmenityCategoryId[] = category
-    ? [category]
-    : ["school", "hospital", "mall", "park", "bank", "cafe"];
-
-  const delta = Math.max(0.015, radiusMeters / 111000);
-  const bbox = `${lng - delta},${lat - delta},${lng + delta},${lat + delta}`;
+  const meta = CATEGORY_META[cat];
   const radiusKm = radiusMeters / 1000;
+  // Slightly wider bbox so boundary POIs aren't clipped before haversine filtering
+  const deltaLat = (radiusMeters * 1.25) / 111_320;
+  const deltaLng =
+    (radiusMeters * 1.25) / (111_320 * Math.max(0.2, Math.cos((lat * Math.PI) / 180)));
+  const bbox = `${(lng - deltaLng).toFixed(5)},${(lat - deltaLat).toFixed(5)},${(lng + deltaLng).toFixed(5)},${(lat + deltaLat).toFixed(5)}`;
 
-  const responses = await Promise.allSettled(
-    catsToQuery.map(async (cat) => {
-      const q = CATEGORY_META[cat].mapboxQuery;
-      const res = await fetch(
-        `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(q)}.json?access_token=${token}&proximity=${lng},${lat}&bbox=${bbox}&country=VN&limit=6&language=vi`,
-        { signal: AbortSignal.timeout(5000), next: { revalidate: 86400 } }
-      );
-      if (!res.ok) return [];
-      const json = await res.json();
-      const features = Array.isArray(json.features) ? json.features : [];
+  const calls = meta.searchBoxCategories.map(async (sbCat) => {
+    const url =
+      `https://api.mapbox.com/search/searchbox/v1/category/${encodeURIComponent(sbCat)}` +
+      `?access_token=${encodeURIComponent(token)}` +
+      `&proximity=${lng},${lat}` +
+      `&bbox=${bbox}` +
+      `&limit=${limitPerQuery}` +
+      `&language=vi`;
 
-      return features
-        .filter((f: any) => Array.isArray(f.center) && f.center.length >= 2)
-        .map((f: any) => {
-          const [pLng, pLat] = f.center;
-          const distanceKm = haversineDistanceKm({ lat, lng }, { lat: pLat, lng: pLng });
-          const { driveMinutes, walkMinutes } = estimateTimes(distanceKm);
-          return {
-            id: `mb-${cat}-${f.id}`,
-            name: f.text || f.place_name,
-            category: cat,
-            categoryLabel: CATEGORY_META[cat].label,
-            address: f.place_name || undefined,
-            lat: pLat,
-            lng: pLng,
-            distanceKm: Number(distanceKm.toFixed(2)),
-            driveMinutes,
-            walkMinutes,
-          } as NearbyAmenityItem;
-        })
-        .filter((item: NearbyAmenityItem) => item.distanceKm <= radiusKm * 1.4);
-    })
-  );
+    const res = await fetch(url, {
+      signal: AbortSignal.timeout(5000),
+      next: { revalidate: 86400 },
+    });
+    if (!res.ok) return [];
+    const json = await res.json();
+    const features = Array.isArray(json.features) ? json.features : [];
 
-  const merged: NearbyAmenityItem[] = [];
+    const parsed: NearbyAmenityItem[] = [];
+    for (const f of features) {
+      const coords = f?.geometry?.coordinates;
+      const props = f?.properties || {};
+      const name = String(props.name || "").trim();
+      if (!name || !Array.isArray(coords) || coords.length < 2) continue;
+
+      const [pLng, pLat] = coords;
+      if (typeof pLat !== "number" || typeof pLng !== "number") continue;
+
+      const distanceKm = haversineDistanceKm({ lat, lng }, { lat: pLat, lng: pLng });
+      const { driveMinutes, walkMinutes } = estimateTimes(distanceKm);
+
+      parsed.push({
+        id: String(props.mapbox_id || `${cat}-${pLat.toFixed(5)}-${pLng.toFixed(5)}`),
+        name,
+        category: cat,
+        categoryLabel: meta.label,
+        address: props.address || props.full_address || props.place_formatted || undefined,
+        lat: pLat,
+        lng: pLng,
+        distanceKm: Number(distanceKm.toFixed(2)),
+        driveMinutes,
+        walkMinutes,
+      });
+    }
+    return parsed;
+  });
+
+  const settled = await Promise.allSettled(calls);
+  const all: NearbyAmenityItem[] = [];
   const seen = new Set<string>();
-  for (const r of responses) {
-    if (r.status === "fulfilled") {
-      for (const item of r.value) {
-        const key = `${item.category}:${item.name.toLowerCase()}`;
-        if (!seen.has(key)) {
-          seen.add(key);
-          merged.push(item);
-        }
-      }
+
+  for (const res of settled) {
+    if (res.status !== "fulfilled") continue;
+    for (const item of res.value) {
+      const key = item.name.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      all.push(item);
     }
   }
-  return merged.sort((a, b) => a.distanceKm - b.distanceKm);
+
+  all.sort((a, b) => a.distanceKm - b.distanceKm);
+
+  const withinRadius = all.filter((item) => item.distanceKm <= radiusKm * 1.15);
+  return withinRadius.length > 0 ? withinRadius : all.slice(0, 4);
 }
 
 export async function GET(request: Request) {
@@ -231,7 +152,14 @@ export async function GET(request: Request) {
   const radiusParam = parseInt(searchParams.get("radius") || "3000", 10);
   const categoryParam = searchParams.get("category") as AmenityCategoryId | null;
 
-  if (Number.isNaN(lat) || Number.isNaN(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+  if (
+    Number.isNaN(lat) ||
+    Number.isNaN(lng) ||
+    lat < -90 ||
+    lat > 90 ||
+    lng < -180 ||
+    lng > 180
+  ) {
     return NextResponse.json({ error: "Tọa độ không hợp lệ" }, { status: 400 });
   }
 
@@ -239,52 +167,35 @@ export async function GET(request: Request) {
   const validCategory =
     categoryParam && categoryParam in CATEGORY_META ? categoryParam : undefined;
 
+  const categoriesToFetch: AmenityCategoryId[] = validCategory
+    ? [validCategory]
+    : ["school", "hospital", "mall", "park", "bank", "cafe"];
+
+  const limitPerQuery = validCategory ? 10 : 5;
+
+  const settled = await Promise.allSettled(
+    categoriesToFetch.map((cat) =>
+      fetchCategoryFromSearchBox(cat, lat, lng, radius, limitPerQuery)
+    )
+  );
+
   let items: NearbyAmenityItem[] = [];
-  let source: "osm" | "mapbox" = "osm";
-
-  // Run fast Overpass (2.5s cap) and Mapbox in parallel so response stays fast (~0.5-2.5s)
-  const [overpassRes, mapboxRes] = await Promise.allSettled([
-    fetchFromOverpass(lat, lng, radius, validCategory),
-    fetchFromMapboxFallback(lat, lng, radius, validCategory),
-  ]);
-
-  const osmItems = overpassRes.status === "fulfilled" ? overpassRes.value : [];
-  const mbItems = mapboxRes.status === "fulfilled" ? mapboxRes.value : [];
-
-  if (osmItems.length > 0) {
-    items = [...osmItems];
-    const seen = new Set(items.map((i) => `${i.category}:${i.name.toLowerCase()}`));
-    for (const f of mbItems) {
-      const k = `${f.category}:${f.name.toLowerCase()}`;
-      if (!seen.has(k)) {
-        seen.add(k);
-        items.push(f);
-      }
+  for (const res of settled) {
+    if (res.status === "fulfilled") {
+      items.push(...(validCategory ? res.value.slice(0, 12) : res.value.slice(0, 6)));
     }
-    items.sort((a, b) => a.distanceKm - b.distanceKm);
-  } else {
-    items = mbItems;
-    source = "mapbox";
   }
 
-  // Keep a balanced cap per category when querying "all"
-  if (!validCategory) {
-    const counts = new Map<AmenityCategoryId, number>();
-    items = items.filter((item) => {
-      const c = counts.get(item.category) || 0;
-      if (c >= 6) return false;
-      counts.set(item.category, c + 1);
-      return true;
-    });
-  } else {
-    items = items.slice(0, 12);
-  }
+  items.sort((a, b) => a.distanceKm - b.distanceKm);
 
   return NextResponse.json(
-    { items, source, radius },
+    { items, source: "mapbox-searchbox", radius },
     {
       headers: {
-        "Cache-Control": "public, s-maxage=86400, stale-while-revalidate=604800",
+        "Cache-Control":
+          items.length > 0
+            ? "public, max-age=300, s-maxage=86400, stale-while-revalidate=604800"
+            : "no-store",
       },
     }
   );
