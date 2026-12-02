@@ -4,8 +4,9 @@ import { db } from '@/lib/db/drizzle';
 import { avatarTemplates } from '@/lib/db/schema';
 import { wpRequest } from '@/lib/wpFetch';
 import { eq, desc } from 'drizzle-orm';
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import sharp from 'sharp';
+import { AVATAR_TEMPLATES_TAG } from '@/lib/avatarTemplates';
 
 export async function uploadToWordPress(formData: FormData) {
   try {
@@ -77,6 +78,7 @@ export async function createAvatarTemplate(data: any) {
     start_date: data.start_date ? new Date(data.start_date) : null,
     end_date: data.end_date ? new Date(data.end_date) : null,
   });
+  revalidateTag(AVATAR_TEMPLATES_TAG, 'max');
   revalidatePath('/dashboard/avatar');
   revalidatePath('/');
   revalidatePath('/avatar');
@@ -92,13 +94,16 @@ export async function updateAvatarTemplate(id: number, data: any) {
     end_date: data.end_date ? new Date(data.end_date) : null,
     updated_at: new Date()
   }).where(eq(avatarTemplates.id, id));
+  revalidateTag(AVATAR_TEMPLATES_TAG, 'max');
   revalidatePath('/dashboard/avatar');
   revalidatePath('/');
+  revalidatePath('/avatar');
   revalidatePath(`/avatar/${data.slug}`);
 }
 
 export async function deleteAvatarTemplate(id: number) {
   await db.delete(avatarTemplates).where(eq(avatarTemplates.id, id));
+  revalidateTag(AVATAR_TEMPLATES_TAG, 'max');
   revalidatePath('/dashboard/avatar');
   revalidatePath('/');
   revalidatePath('/avatar');

@@ -1,14 +1,11 @@
 import Link from 'next/link';
 import { ArrowRight, Sparkles } from 'lucide-react';
 import ShareFooter from '@/components/atoms/share-footer';
-import { db } from '@/lib/db/drizzle';
-import { avatarTemplates } from '@/lib/db/schema';
-import { desc } from 'drizzle-orm';
 import { Metadata } from 'next';
-import { connection } from 'next/server';
 import { buildAvatarCollectionJsonLd, safeJsonLd } from '@/lib/seo';
+import { getCachedAvatarTemplates, getSameOriginFrameUrl } from '@/lib/avatarTemplates';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: 'Tạo Avatar Chiến Dịch',
@@ -33,18 +30,8 @@ export const metadata: Metadata = {
   },
 };
 
-async function getTemplates() {
-  try {
-    return await db.select().from(avatarTemplates).orderBy(desc(avatarTemplates.created_at));
-  } catch (error) {
-    console.error("Error reading from database", error);
-    return [];
-  }
-}
-
 export default async function AvatarMergeListPage() {
-  await connection();
-  const templates = await getTemplates();
+  const templates = await getCachedAvatarTemplates();
   const jsonLd = buildAvatarCollectionJsonLd(templates);
 
   return (
@@ -93,9 +80,10 @@ export default async function AvatarMergeListPage() {
                 <div className="relative w-full h-full rounded-xl overflow-hidden bg-[#09131d]/70 ring-1 ring-white/10">
                   {template.image_url ? (
                     <img
-                      src={template.image_url}
+                      src={getSameOriginFrameUrl(template.image_url)}
                       alt={template.title}
-                      loading="lazy"
+                      loading="eager"
+                      decoding="async"
                       className="w-full h-full object-contain transform group-hover:scale-[1.04] transition-transform duration-500"
                     />
                   ) : (

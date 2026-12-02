@@ -120,9 +120,13 @@ export default function ProjectSidebar({
           <div className="p-3 sm:p-3.5 border-b border-gray-200/70 bg-white/70 flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                <h2 className="font-bold text-sm text-gray-900 truncate">
-                  DXMD RealMap
-                </h2>
+                <img
+                  src="/logo-horizol.png"
+                  alt="DXMD Vietnam — Bản Đồ Bất Động Sản"
+                  width={150}
+                  height={28}
+                  className="h-6 sm:h-7 w-auto object-contain shrink-0"
+                />
                 {!isLoading && (
                   <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-600 shrink-0">
                     {filteredProjects.length}/{totalCount}

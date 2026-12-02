@@ -8,27 +8,16 @@ export default function NewsHeader() {
       <div className="max-w-[1560px] mx-auto px-4 sm:px-6 lg:px-10 h-16 flex items-center justify-between gap-2">
         <Link
           href="/"
-          className="inline-flex items-center gap-2.5 group shrink-0"
+          className="inline-flex items-center group shrink-0"
           title="Về Bản đồ dự án DXMD RealMap"
         >
-          <div className="w-9 h-9 rounded-xl bg-slate-900 flex items-center justify-center p-1.5 shadow-sm group-hover:scale-105 transition-transform">
-            <img
-              src="/dxmd-mark.png"
-              alt="DXMD Vietnam"
-              width={24}
-              height={24}
-              className="w-full h-full object-contain"
-            />
-          </div>
-          <div className="flex flex-col leading-none">
-            <span className="text-xs sm:text-sm font-extrabold text-slate-900 tracking-tight group-hover:text-blue-700 transition-colors">
-              <span className="sm:hidden">DXMD</span>
-              <span className="hidden sm:inline">DXMD VIETNAM</span>
-            </span>
-            <span className="text-[10px] text-slate-500 hidden sm:block mt-0.5 font-medium">
-              Tin tức & Bản đồ BĐS 3D
-            </span>
-          </div>
+          <img
+            src="/logo-horizol.png"
+            alt="DXMD Vietnam — DatXanh Services"
+            width={171}
+            height={32}
+            className="h-7 sm:h-8 w-auto object-contain group-hover:opacity-90 transition-opacity"
+          />
         </Link>
 
         <nav

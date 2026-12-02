@@ -17,10 +17,11 @@ export default function InvitationNav() {
       <div className="max-w-6xl mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-2">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 group shrink-0"
+          className="inline-flex items-center group shrink-0"
           title="Quay lại Bản đồ dự án DXMD"
         >
-          <div className="w-8 h-8 rounded-lg bg-white/10 border border-white/15 flex items-center justify-center p-1 group-hover:border-[#c19d68]/60 transition-colors">
+          {/* Compact triangle mark on tiny mobile (<430px) so all nav pills fit with 0 overflow; full horizontal logo on sm+ */}
+          <span className="sm:hidden w-8 h-8 rounded-lg bg-white border border-white/20 flex items-center justify-center p-1 shadow-sm">
             <img
               src="/dxmd-mark.png"
               alt="DXMD Vietnam"
@@ -28,16 +29,16 @@ export default function InvitationNav() {
               height={24}
               className="w-full h-full object-contain"
             />
-          </div>
-          <div className="flex flex-col leading-none">
-            <span className="text-xs sm:text-sm font-bold text-white tracking-wider group-hover:text-[#e2c28d] transition-colors">
-              <span className="sm:hidden">DXMD</span>
-              <span className="hidden sm:inline">DXMD VIETNAM</span>
-            </span>
-            <span className="text-[10px] text-gray-400 hidden sm:block mt-0.5">
-              Bản đồ & Chiến dịch
-            </span>
-          </div>
+          </span>
+          <span className="hidden sm:inline-flex items-center bg-white/95 rounded-xl px-2.5 py-1.5 shadow-sm group-hover:bg-white transition-colors">
+            <img
+              src="/logo-horizol.png"
+              alt="DXMD Vietnam — DatXanh Services"
+              width={150}
+              height={28}
+              className="h-6 w-auto object-contain"
+            />
+          </span>
         </Link>
 
         <div className="flex items-center gap-0.5 sm:gap-1 bg-white/5 p-1 rounded-xl border border-white/10 shrink-0">

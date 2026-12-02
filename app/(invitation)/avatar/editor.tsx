@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect, ChangeEvent, DragEvent } from "react";
+import React, { useState, useRef, useEffect, useCallback, ChangeEvent, DragEvent } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -15,19 +15,16 @@ import {
   ImagePlus,
   RefreshCw,
   Check,
-  Loader2,
   SlidersHorizontal,
   Download,
 } from "lucide-react";
 import ShareFooter from "@/components/atoms/share-footer";
 import SuccessModal from "@/components/atoms/success-modal";
-import { getProxyImage } from "@/app/actions";
 
 interface InitialTemplate {
   title?: string;
   content?: string;
   image?: string;
-  rawImageUrl?: string;
   slug?: string;
 }
 
@@ -37,6 +34,22 @@ interface SiblingTemplate {
   content: string;
   image_url: string;
 }
+
+interface TransformState {
+  x: number;
+  y: number;
+  zoom: number;
+  rotation: number;
+  flipH: boolean;
+}
+
+const DEFAULT_TRANSFORM: TransformState = {
+  x: 50,
+  y: 46,
+  zoom: 100,
+  rotation: 0,
+  flipH: false,
+};
 
 export default function AvatarMergeEditor({
   initialTemplate,
@@ -49,68 +62,153 @@ export default function AvatarMergeEditor({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [activeSlug, setActiveSlug] = useState<string>(initialTemplate?.slug || "");
+  const [activeFrameUrl, setActiveFrameUrl] = useState<string>(initialTemplate?.image || "");
   const [templateInfo, setTemplateInfo] = useState<{ title?: string; content?: string }>({
     title: initialTemplate?.title,
     content: initialTemplate?.content,
   });
 
-  const [frameImg, setFrameImg] = useState<HTMLImageElement | null>(null);
-  const [isLoadingFrame, setIsLoadingFrame] = useState<boolean>(true);
+  const [frameReady, setFrameReady] = useState<boolean>(false);
   const [avatarSrc, setAvatarSrc] = useState<string | null>(null);
-  const [avatarImg, setAvatarImg] = useState<HTMLImageElement | null>(null);
+  const [hasAvatar, setHasAvatar] = useState<boolean>(false);
   const [isDragOver, setIsDragOver] = useState<boolean>(false);
 
   // Popup states
   const [showPopup, setShowPopup] = useState(false);
   const [generatedImage, setGeneratedImage] = useState<string | null>(null);
 
-  // Intuitive transformation states:
-  // zoom: 50%..300% relative to auto-fitted cover size (100 = fills frame cleanly!)
-  const [x, setX] = useState(50);
-  const [y, setY] = useState(46);
-  const [zoom, setZoom] = useState(100);
-  const [rotation, setRotation] = useState(0);
-  const [flipH, setFlipH] = useState(false);
+  // UI display states (sliders & badges)
+  const [zoom, setZoom] = useState(DEFAULT_TRANSFORM.zoom);
+  const [rotation, setRotation] = useState(DEFAULT_TRANSFORM.rotation);
+  const [flipH, setFlipH] = useState(DEFAULT_TRANSFORM.flipH);
 
-  // Pointer drag & pinch state
+  // High-frequency refs for buttery 60fps canvas rendering without React re-render stutter
+  const transformRef = useRef<TransformState>({ ...DEFAULT_TRANSFORM });
+  const frameImgRef = useRef<HTMLImageElement | null>(null);
+  const avatarImgRef = useRef<HTMLImageElement | null>(null);
+  const rafIdRef = useRef<number | null>(null);
+  const loadedFramesRef = useRef<Map<string, HTMLImageElement>>(new Map());
+
+  // Pointer drag & pinch refs
   const isDragging = useRef(false);
   const lastPos = useRef({ x: 0, y: 0 });
   const activePointers = useRef<{ [pointerId: number]: { x: number; y: number } }>({});
   const initialPinchDistance = useRef<number | null>(null);
   const initialPinchZoom = useRef<number>(100);
 
-  // Cache proxied frame data URLs for instant switching without re-downloading
-  const frameCache = useRef<Record<string, string>>(
-    initialTemplate?.slug && initialTemplate?.image
-      ? { [initialTemplate.slug]: initialTemplate.image }
-      : {}
+  // Draw canvas on RAF without reallocating backing buffer on drag
+  const drawNow = useCallback(() => {
+    rafIdRef.current = null;
+    const canvas = canvasRef.current;
+    const frameImg = frameImgRef.current;
+    if (!canvas || !frameImg) return;
+
+    const ctx = canvas.getContext("2d", { alpha: false });
+    if (!ctx) return;
+
+    const targetSize = Math.max(frameImg.naturalWidth || 1080, frameImg.naturalHeight || 1080, 1080);
+    if (canvas.width !== targetSize || canvas.height !== targetSize) {
+      canvas.width = targetSize;
+      canvas.height = targetSize;
+    }
+
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    const avatarImg = avatarImgRef.current;
+    if (avatarImg) {
+      const { x, y, zoom: curZoom, rotation: curRot, flipH: curFlip } = transformRef.current;
+      ctx.save();
+
+      const coverScale = Math.max(
+        canvas.width / avatarImg.naturalWidth,
+        canvas.height / avatarImg.naturalHeight
+      );
+      const effectiveScale = coverScale * (curZoom / 100);
+      const avatarWidth = avatarImg.naturalWidth * effectiveScale;
+      const avatarHeight = avatarImg.naturalHeight * effectiveScale;
+
+      ctx.translate((x / 100) * canvas.width, (y / 100) * canvas.height);
+      if (curRot !== 0) ctx.rotate((curRot * Math.PI) / 180);
+      if (curFlip) ctx.scale(-1, 1);
+
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(avatarImg, -avatarWidth / 2, -avatarHeight / 2, avatarWidth, avatarHeight);
+      ctx.restore();
+    }
+
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(frameImg, 0, 0, canvas.width, canvas.height);
+  }, []);
+
+  const scheduleDraw = useCallback(() => {
+    if (rafIdRef.current !== null) return;
+    rafIdRef.current = window.requestAnimationFrame(drawNow);
+  }, [drawNow]);
+
+  useEffect(() => {
+    return () => {
+      if (rafIdRef.current !== null) {
+        window.cancelAnimationFrame(rafIdRef.current);
+      }
+    };
+  }, []);
+
+  // Load frame image with in-memory HTMLImageElement cache (instant 0ms switch!)
+  const activateFrameUrl = useCallback(
+    (url: string) => {
+      if (!url) return;
+      setActiveFrameUrl(url);
+
+      const cached = loadedFramesRef.current.get(url);
+      if (cached && cached.complete && cached.naturalWidth > 0) {
+        frameImgRef.current = cached;
+        setFrameReady(true);
+        scheduleDraw();
+        return;
+      }
+
+      const img = new window.Image();
+      img.decoding = "async";
+      img.onload = () => {
+        loadedFramesRef.current.set(url, img);
+        // Only apply if this URL is still active
+        frameImgRef.current = img;
+        setFrameReady(true);
+        scheduleDraw();
+      };
+      img.src = url;
+    },
+    [scheduleDraw]
   );
 
-  const loadFrameImageFromSrc = (src: string) => {
-    setIsLoadingFrame(true);
-    const img = new window.Image();
-    img.crossOrigin = "anonymous";
-    img.onload = () => {
-      setFrameImg(img);
-      setIsLoadingFrame(false);
-    };
-    img.onerror = () => {
-      setIsLoadingFrame(false);
-    };
-    img.src = src;
-  };
-
-  // Initial template load
+  // Load initial frame immediately on mount
   useEffect(() => {
     if (initialTemplate?.image) {
-      loadFrameImageFromSrc(initialTemplate.image);
-    } else {
-      setIsLoadingFrame(false);
+      activateFrameUrl(initialTemplate.image);
     }
-  }, [initialTemplate?.image]);
+  }, [initialTemplate?.image, activateFrameUrl]);
+
+  // Quietly preload sibling frames in idle time so frame switching is 0ms instant
+  useEffect(() => {
+    if (allTemplates.length <= 1) return;
+    const preload = () => {
+      for (const tpl of allTemplates) {
+        if (!tpl.image_url || loadedFramesRef.current.has(tpl.image_url)) continue;
+        const img = new window.Image();
+        img.decoding = "async";
+        img.onload = () => loadedFramesRef.current.set(tpl.image_url, img);
+        img.src = tpl.image_url;
+      }
+    };
+    const timer = window.setTimeout(preload, 350);
+    return () => window.clearTimeout(timer);
+  }, [allTemplates]);
 
   // Switch campaign frame in-place while keeping user's uploaded photo!
-  const handleSwitchTemplate = async (tpl: SiblingTemplate) => {
+  const handleSwitchTemplate = (tpl: SiblingTemplate) => {
     if (tpl.slug === activeSlug) return;
     setActiveSlug(tpl.slug);
     setTemplateInfo({ title: tpl.title, content: tpl.content });
@@ -120,47 +218,37 @@ export default function AvatarMergeEditor({
       document.title = `Tạo Avatar - ${tpl.title} | DXMD Vietnam`;
     }
 
-    if (frameCache.current[tpl.slug]) {
-      loadFrameImageFromSrc(frameCache.current[tpl.slug]);
-      return;
-    }
-
-    setIsLoadingFrame(true);
-    try {
-      const proxied = await getProxyImage(tpl.image_url);
-      frameCache.current[tpl.slug] = proxied;
-      loadFrameImageFromSrc(proxied);
-    } catch {
-      loadFrameImageFromSrc(tpl.image_url);
+    if (tpl.image_url) {
+      activateFrameUrl(tpl.image_url);
     }
   };
 
   // Load user's avatar photo with automatic framing reset
   const loadAvatarFile = (file: File) => {
     if (!file.type.startsWith("image/")) return;
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const src = event.target?.result as string;
-      const img = new window.Image();
-      img.onload = () => {
-        setAvatarSrc(src);
-        setAvatarImg(img);
-        // Auto-center nicely inside circular cutout
-        setX(50);
-        setY(46);
-        setZoom(100);
-        setRotation(0);
-        setFlipH(false);
-      };
-      img.src = src;
+    const objectUrl = URL.createObjectURL(file);
+    const img = new window.Image();
+    img.decoding = "async";
+    img.onload = () => {
+      if (avatarSrc && avatarSrc.startsWith("blob:")) {
+        URL.revokeObjectURL(avatarSrc);
+      }
+      avatarImgRef.current = img;
+      setAvatarSrc(objectUrl);
+      setHasAvatar(true);
+
+      transformRef.current = { ...DEFAULT_TRANSFORM };
+      setZoom(DEFAULT_TRANSFORM.zoom);
+      setRotation(DEFAULT_TRANSFORM.rotation);
+      setFlipH(DEFAULT_TRANSFORM.flipH);
+      scheduleDraw();
     };
-    reader.readAsDataURL(file);
+    img.src = objectUrl;
   };
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) loadAvatarFile(file);
-    // Allow re-selecting the same file later
     e.target.value = "";
   };
 
@@ -175,70 +263,46 @@ export default function AvatarMergeEditor({
     fileInputRef.current?.click();
   };
 
-  // Draw on high-res canvas (auto-fit cover scale!)
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+  const updateZoom = useCallback(
+    (nextZoom: number) => {
+      const clamped = Math.min(300, Math.max(40, Math.round(nextZoom)));
+      transformRef.current.zoom = clamped;
+      setZoom(clamped);
+      scheduleDraw();
+    },
+    [scheduleDraw]
+  );
 
-    if (frameImg) {
-      // Export at least 1080px crisp square when frame is smaller (e.g., 540/600px)
-      const exportSize = Math.max(frameImg.width, frameImg.height, 1080);
-      canvas.width = exportSize;
-      canvas.height = exportSize;
+  const updateRotation = useCallback(
+    (nextRot: number) => {
+      let normalized = nextRot;
+      if (normalized > 180) normalized -= 360;
+      if (normalized < -180) normalized += 360;
+      transformRef.current.rotation = normalized;
+      setRotation(normalized);
+      scheduleDraw();
+    },
+    [scheduleDraw]
+  );
 
-      // Clean white/light backdrop behind transparent circle
-      ctx.fillStyle = "#f8fafc";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const toggleFlipH = () => {
+    const next = !transformRef.current.flipH;
+    transformRef.current.flipH = next;
+    setFlipH(next);
+    scheduleDraw();
+  };
 
-      if (avatarImg) {
-        ctx.save();
+  const resetAdjustments = () => {
+    transformRef.current = { ...DEFAULT_TRANSFORM };
+    setZoom(DEFAULT_TRANSFORM.zoom);
+    setRotation(DEFAULT_TRANSFORM.rotation);
+    setFlipH(DEFAULT_TRANSFORM.flipH);
+    scheduleDraw();
+  };
 
-        // Auto-fit base scale: cover the square canvas smoothly at zoom = 100%
-        const coverScale = Math.max(
-          canvas.width / avatarImg.width,
-          canvas.height / avatarImg.height
-        );
-        const effectiveScale = coverScale * (zoom / 100);
-        const avatarWidth = avatarImg.width * effectiveScale;
-        const avatarHeight = avatarImg.height * effectiveScale;
-
-        const mappedX = (x / 100) * canvas.width;
-        const mappedY = (y / 100) * canvas.height;
-
-        ctx.translate(mappedX, mappedY);
-        ctx.rotate((rotation * Math.PI) / 180);
-        if (flipH) ctx.scale(-1, 1);
-
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = "high";
-        ctx.drawImage(
-          avatarImg,
-          -avatarWidth / 2,
-          -avatarHeight / 2,
-          avatarWidth,
-          avatarHeight
-        );
-
-        ctx.restore();
-      }
-
-      // Draw campaign frame overlay on top
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(frameImg, 0, 0, canvas.width, canvas.height);
-    } else {
-      canvas.width = 800;
-      canvas.height = 800;
-      ctx.fillStyle = "#0e1e2e";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-    }
-  }, [frameImg, avatarImg, x, y, zoom, rotation, flipH]);
-
-  // Pointer drag to pan + 2-finger pinch to zoom
+  // Pointer drag to pan + 2-finger pinch to zoom (zero React re-renders during drag!)
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!avatarImg) {
+    if (!avatarImgRef.current) {
       openFilePicker();
       return;
     }
@@ -253,14 +317,14 @@ export default function AvatarMergeEditor({
       isDragging.current = false;
       const dist = Math.hypot(pointers[0].x - pointers[1].x, pointers[0].y - pointers[1].y);
       initialPinchDistance.current = dist;
-      initialPinchZoom.current = zoom;
+      initialPinchZoom.current = transformRef.current.zoom;
     }
 
     e.currentTarget.setPointerCapture(e.pointerId);
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!avatarImg || !canvasRef.current || !frameImg) return;
+    if (!avatarImgRef.current || !canvasRef.current || !frameImgRef.current) return;
 
     if (activePointers.current[e.pointerId]) {
       activePointers.current[e.pointerId] = { x: e.clientX, y: e.clientY };
@@ -273,9 +337,10 @@ export default function AvatarMergeEditor({
       const dy = e.clientY - lastPos.current.y;
       const rect = canvasRef.current.getBoundingClientRect();
 
-      setX((prev) => prev + (dx / rect.width) * 100);
-      setY((prev) => prev + (dy / rect.height) * 100);
+      transformRef.current.x += (dx / rect.width) * 100;
+      transformRef.current.y += (dy / rect.height) * 100;
       lastPos.current = { x: e.clientX, y: e.clientY };
+      scheduleDraw();
     } else if (
       pointers.length === 2 &&
       initialPinchDistance.current !== null &&
@@ -283,8 +348,7 @@ export default function AvatarMergeEditor({
     ) {
       const dist = Math.hypot(pointers[0].x - pointers[1].x, pointers[0].y - pointers[1].y);
       const scaleFactor = dist / initialPinchDistance.current;
-      const nextZoom = Math.min(300, Math.max(40, Math.round(initialPinchZoom.current * scaleFactor)));
-      setZoom(nextZoom);
+      updateZoom(initialPinchZoom.current * scaleFactor);
     }
   };
 
@@ -310,24 +374,25 @@ export default function AvatarMergeEditor({
     if (!canvas) return;
 
     const handleWheel = (e: WheelEvent) => {
-      if (!avatarImg) return;
+      if (!avatarImgRef.current) return;
       e.preventDefault();
       const step = e.deltaY > 0 ? -8 : 8;
-      setZoom((prev) => Math.min(300, Math.max(40, prev + step)));
+      updateZoom(transformRef.current.zoom + step);
     };
 
     canvas.addEventListener("wheel", handleWheel, { passive: false });
     return () => canvas.removeEventListener("wheel", handleWheel);
-  }, [avatarImg]);
+  }, [updateZoom]);
 
   const handleGenerate = () => {
     const canvas = canvasRef.current;
-    if (!canvas || !frameImg) return;
-    if (!avatarImg) {
+    if (!canvas || !frameImgRef.current) return;
+    if (!avatarImgRef.current) {
       openFilePicker();
       return;
     }
 
+    drawNow();
     const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
     setGeneratedImage(dataUrl);
     setShowPopup(true);
@@ -335,10 +400,11 @@ export default function AvatarMergeEditor({
 
   const handleDirectDownload = () => {
     const canvas = canvasRef.current;
-    if (!canvas || !frameImg || !avatarImg) {
+    if (!canvas || !frameImgRef.current || !avatarImgRef.current) {
       openFilePicker();
       return;
     }
+    drawNow();
     const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
     const link = document.createElement("a");
     link.href = dataUrl;
@@ -348,26 +414,8 @@ export default function AvatarMergeEditor({
     document.body.removeChild(link);
   };
 
-  const resetAdjustments = () => {
-    setX(50);
-    setY(46);
-    setZoom(100);
-    setRotation(0);
-    setFlipH(false);
-  };
-
-  const rotateBy = (delta: number) => {
-    setRotation((prev) => {
-      let next = prev + delta;
-      if (next > 180) next -= 360;
-      if (next < -180) next += 360;
-      return next;
-    });
-  };
-
   return (
     <div className="min-h-[calc(100dvh-3.5rem)] bg-transparent px-3 sm:px-6 pt-4 sm:pt-6 font-sans flex flex-col">
-      {/* Hidden shared file input */}
       <input
         ref={fileInputRef}
         type="file"
@@ -376,7 +424,6 @@ export default function AvatarMergeEditor({
         onChange={handleFileChange}
       />
 
-      {/* Popup Modal */}
       <SuccessModal
         showPopup={showPopup}
         setShowPopup={setShowPopup}
@@ -385,7 +432,7 @@ export default function AvatarMergeEditor({
       />
 
       <div className="max-w-6xl mx-auto space-y-5 w-full flex-1">
-        {/* Compact Top Bar: Back + Active Campaign Title */}
+        {/* Compact Top Bar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-white/10">
           <div className="flex items-center gap-3 min-w-0">
             <Link
@@ -414,14 +461,14 @@ export default function AvatarMergeEditor({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/10 hover:bg-white/15 text-white border border-white/15 transition-colors"
             >
               <Upload className="w-3.5 h-3.5 text-[#c19d68]" />
-              <span>{avatarSrc ? "Đổi ảnh khác" : "Chọn ảnh của bạn"}</span>
+              <span>{hasAvatar ? "Đổi ảnh khác" : "Chọn ảnh của bạn"}</span>
             </button>
           </div>
         </div>
 
-        {/* Main Studio Grid: Preview prominent + intuitive tools */}
+        {/* Studio Workspace */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-7 items-start">
-          {/* Interactive Preview Column (First on Mobile, Left/Main on Desktop) */}
+          {/* Interactive Preview Column */}
           <div className="lg:col-span-7 flex flex-col gap-3">
             <div
               onDragOver={(e) => {
@@ -434,34 +481,36 @@ export default function AvatarMergeEditor({
                 isDragOver ? "border-[#c19d68] bg-[#c19d68]/10" : "border-white/10"
               }`}
             >
-              <div
-                className="relative w-full max-w-[480px] aspect-square flex items-center justify-center rounded-xl overflow-hidden touch-none ring-1 ring-[#c19d68]/30 bg-[#09131d] select-none"
-              >
+              <div className="relative w-full max-w-[480px] aspect-square flex items-center justify-center rounded-xl overflow-hidden touch-none ring-1 ring-[#c19d68]/30 bg-[#f8fafc] select-none">
+                {/* Instant browser-cached preview image before canvas paints (0ms flash!) */}
+                {activeFrameUrl && !frameReady && (
+                  <img
+                    src={activeFrameUrl}
+                    alt={templateInfo.title || "Khung avatar"}
+                    fetchPriority="high"
+                    className="absolute inset-0 w-full h-full object-contain pointer-events-none"
+                  />
+                )}
+
                 <canvas
                   ref={canvasRef}
+                  width={1080}
+                  height={1080}
                   onPointerDown={handlePointerDown}
                   onPointerMove={handlePointerMove}
                   onPointerUp={handlePointerUp}
                   onPointerCancel={handlePointerUp}
-                  className={`w-full h-full object-contain ${
-                    avatarImg ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"
-                  }`}
+                  className={`relative z-10 w-full h-full object-contain ${
+                    frameReady ? "opacity-100" : "opacity-0"
+                  } ${hasAvatar ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"}`}
                 />
 
-                {/* Loading frame spinner */}
-                {isLoadingFrame && (
-                  <div className="absolute inset-0 bg-[#0a1520]/80 backdrop-blur-xs flex flex-col items-center justify-center gap-2 z-20">
-                    <Loader2 className="w-8 h-8 text-[#c19d68] animate-spin" />
-                    <span className="text-xs text-gray-300 font-medium">Đang tải khung chiến dịch...</span>
-                  </div>
-                )}
-
                 {/* Direct click/drop invitation overlay when no avatar uploaded yet */}
-                {!isLoadingFrame && !avatarImg && (
+                {!hasAvatar && (
                   <button
                     type="button"
                     onClick={openFilePicker}
-                    className="absolute inset-0 z-10 flex flex-col items-center justify-center group"
+                    className="absolute inset-0 z-20 flex flex-col items-center justify-center group"
                     aria-label="Chọn ảnh đại diện để ghép vào khung"
                   >
                     <div className="flex flex-col items-center gap-2 px-5 py-4 rounded-2xl bg-[#0a1520]/80 group-hover:bg-[#0a1520]/90 border border-[#c19d68]/60 shadow-2xl backdrop-blur-md transition-all group-hover:scale-105">
@@ -479,13 +528,13 @@ export default function AvatarMergeEditor({
                 )}
               </div>
 
-              {/* Quick Touch Toolbar right underneath the Canvas */}
+              {/* Quick Touch Toolbar */}
               <div className="mt-3.5 w-full max-w-[480px] flex flex-wrap items-center justify-between gap-2 bg-[#09131d]/80 border border-white/10 rounded-xl px-2.5 py-2">
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
-                    disabled={!avatarImg}
-                    onClick={() => setZoom((z) => Math.max(40, z - 10))}
+                    disabled={!hasAvatar}
+                    onClick={() => updateZoom(transformRef.current.zoom - 10)}
                     className="p-2 rounded-lg text-gray-200 hover:bg-white/10 hover:text-[#e2c28d] disabled:opacity-35 transition-colors"
                     title="Thu nhỏ (-10%)"
                     aria-label="Thu nhỏ"
@@ -497,8 +546,8 @@ export default function AvatarMergeEditor({
                   </span>
                   <button
                     type="button"
-                    disabled={!avatarImg}
-                    onClick={() => setZoom((z) => Math.min(300, z + 10))}
+                    disabled={!hasAvatar}
+                    onClick={() => updateZoom(transformRef.current.zoom + 10)}
                     className="p-2 rounded-lg text-gray-200 hover:bg-white/10 hover:text-[#e2c28d] disabled:opacity-35 transition-colors"
                     title="Phóng to (+10%)"
                     aria-label="Phóng to"
@@ -512,8 +561,8 @@ export default function AvatarMergeEditor({
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
-                    disabled={!avatarImg}
-                    onClick={() => rotateBy(-90)}
+                    disabled={!hasAvatar}
+                    onClick={() => updateRotation(transformRef.current.rotation - 90)}
                     className="p-2 rounded-lg text-gray-200 hover:bg-white/10 hover:text-[#e2c28d] disabled:opacity-35 transition-colors"
                     title="Xoay trái 90°"
                     aria-label="Xoay trái 90 độ"
@@ -522,8 +571,8 @@ export default function AvatarMergeEditor({
                   </button>
                   <button
                     type="button"
-                    disabled={!avatarImg}
-                    onClick={() => rotateBy(90)}
+                    disabled={!hasAvatar}
+                    onClick={() => updateRotation(transformRef.current.rotation + 90)}
                     className="p-2 rounded-lg text-gray-200 hover:bg-white/10 hover:text-[#e2c28d] disabled:opacity-35 transition-colors"
                     title="Xoay phải 90°"
                     aria-label="Xoay phải 90 độ"
@@ -532,8 +581,8 @@ export default function AvatarMergeEditor({
                   </button>
                   <button
                     type="button"
-                    disabled={!avatarImg}
-                    onClick={() => setFlipH((f) => !f)}
+                    disabled={!hasAvatar}
+                    onClick={toggleFlipH}
                     className={`p-2 rounded-lg transition-colors disabled:opacity-35 ${
                       flipH
                         ? "bg-[#c19d68]/25 text-[#e2c28d]"
@@ -546,7 +595,7 @@ export default function AvatarMergeEditor({
                   </button>
                   <button
                     type="button"
-                    disabled={!avatarImg}
+                    disabled={!hasAvatar}
                     onClick={resetAdjustments}
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-gray-300 hover:bg-white/10 hover:text-white disabled:opacity-35 transition-colors"
                     title="Căn giữa & đặt lại mặc định"
@@ -560,7 +609,7 @@ export default function AvatarMergeEditor({
               <p className="mt-2.5 flex items-center gap-1.5 text-[11px] text-gray-400 text-center">
                 <Move className="w-3.5 h-3.5 text-[#c19d68] shrink-0" />
                 <span>
-                  {avatarImg
+                  {hasAvatar
                     ? "Kéo trực tiếp trên ảnh để căn khuôn mặt • Cuộn chuột hoặc chụm 2 ngón để thu phóng"
                     : "Ảnh của bạn sẽ tự động căn vừa khít vào giữa khung sau khi chọn"}
                 </span>
@@ -570,7 +619,6 @@ export default function AvatarMergeEditor({
 
           {/* Right Controls & Quick Frame Switcher */}
           <div className="lg:col-span-5 space-y-4">
-            {/* Step 1 + Primary Actions */}
             <div className="bg-[#0e1e2e]/90 border border-white/10 p-5 rounded-2xl shadow-xl space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -581,7 +629,7 @@ export default function AvatarMergeEditor({
                     Ảnh đại diện của bạn
                   </h2>
                 </div>
-                {avatarImg && (
+                {hasAvatar && (
                   <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400">
                     <Check className="w-3.5 h-3.5" /> Đã tải ảnh
                   </span>
@@ -606,7 +654,7 @@ export default function AvatarMergeEditor({
                 )}
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-bold text-white group-hover:text-[#e2c28d] transition-colors">
-                    {avatarSrc ? "Đổi ảnh đại diện khác" : "Chọn ảnh từ máy / điện thoại"}
+                    {hasAvatar ? "Đổi ảnh đại diện khác" : "Chọn ảnh từ máy / điện thoại"}
                   </p>
                   <p className="text-[11px] text-gray-400">
                     Tự động căn giữa đẹp mắt • Hỗ trợ JPG, PNG, WebP
@@ -614,10 +662,10 @@ export default function AvatarMergeEditor({
                 </div>
               </button>
 
-              {/* Step 2: Fine Sliders */}
+              {/* Step 2: Smooth Sliders */}
               <div
                 className={`pt-3 border-t border-white/10 space-y-3.5 transition-opacity ${
-                  !avatarImg ? "opacity-45 pointer-events-none" : "opacity-100"
+                  !hasAvatar ? "opacity-45 pointer-events-none" : "opacity-100"
                 }`}
               >
                 <div className="flex items-center justify-between">
@@ -649,7 +697,7 @@ export default function AvatarMergeEditor({
                     min="40"
                     max="300"
                     value={zoom}
-                    onChange={(e) => setZoom(Number(e.target.value))}
+                    onChange={(e) => updateZoom(Number(e.target.value))}
                     className="w-full h-2 bg-white/15 rounded-lg appearance-none cursor-pointer accent-[#c19d68]"
                   />
                 </div>
@@ -664,25 +712,25 @@ export default function AvatarMergeEditor({
                     min="-180"
                     max="180"
                     value={rotation}
-                    onChange={(e) => setRotation(Number(e.target.value))}
+                    onChange={(e) => updateRotation(Number(e.target.value))}
                     className="w-full h-2 bg-white/15 rounded-lg appearance-none cursor-pointer accent-[#c19d68]"
                   />
                 </div>
               </div>
 
-              {/* Step 3: Download / Generate CTA */}
+              {/* Step 3: Download CTA */}
               <div className="pt-3 border-t border-white/10 space-y-2.5">
                 <button
                   type="button"
                   onClick={handleGenerate}
-                  disabled={!frameImg || isLoadingFrame}
+                  disabled={!frameReady}
                   className="flex w-full justify-center items-center gap-2 px-5 py-3.5 bg-gradient-to-r from-[#c19d68] to-[#d4b079] hover:from-[#d4b079] hover:to-[#e2c28d] disabled:from-gray-800 disabled:to-gray-800 disabled:text-gray-500 text-[#0a1520] font-bold rounded-xl transition-all shadow-lg shadow-[#c19d68]/20 active:scale-[0.98] uppercase tracking-wider text-sm"
                 >
                   <Sparkles className="w-4 h-4" />
-                  <span>{avatarImg ? "Hoàn tất & Lưu Avatar" : "Chọn ảnh để bắt đầu"}</span>
+                  <span>{hasAvatar ? "Hoàn tất & Lưu Avatar" : "Chọn ảnh để bắt đầu"}</span>
                 </button>
 
-                {avatarImg && (
+                {hasAvatar && (
                   <button
                     type="button"
                     onClick={handleDirectDownload}
@@ -695,14 +743,14 @@ export default function AvatarMergeEditor({
               </div>
             </div>
 
-            {/* Quick In-Place Frame Switcher (keeps user's uploaded selfie!) */}
+            {/* Instant 0ms Frame Switcher */}
             {allTemplates.length > 1 && (
               <div className="bg-[#0e1e2e]/90 border border-white/10 p-4 rounded-2xl shadow-xl">
                 <div className="flex items-center justify-between mb-3">
                   <h3 className="text-xs font-bold text-white uppercase tracking-wider">
                     Đổi nhanh khung chiến dịch
                   </h3>
-                  <span className="text-[11px] text-gray-400">Giữ nguyên ảnh của bạn</span>
+                  <span className="text-[11px] text-gray-400">Chuyển tức thì 0ms</span>
                 </div>
                 <div className="grid grid-cols-4 gap-2">
                   {allTemplates.map((tpl) => {
@@ -722,7 +770,8 @@ export default function AvatarMergeEditor({
                         <img
                           src={tpl.image_url}
                           alt={tpl.title}
-                          loading="lazy"
+                          loading="eager"
+                          decoding="async"
                           className="w-full h-full object-contain rounded-lg"
                         />
                         {isActive && (

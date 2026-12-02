@@ -31,29 +31,33 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         ${isMobileMenuOpen ? 'translate-x-0 w-64' : '-translate-x-full w-64'} 
         md:translate-x-0 ${isCollapsed ? 'md:w-20' : 'md:w-64'}`
       }>
-        <div className="p-5 border-b border-white/10 flex items-center justify-between relative">
+        <div className="p-4 border-b border-white/10 flex items-center justify-between relative">
           <Link
             href="/dashboard"
-            className={`flex items-center gap-2.5 min-w-0 ${isCollapsed ? 'md:mx-auto' : ''}`}
+            className={`flex items-center min-w-0 ${isCollapsed ? 'md:mx-auto' : ''}`}
             title="DXMD Vietnam Admin"
           >
-            <div className="w-9 h-9 rounded-lg bg-white/10 border border-white/15 flex items-center justify-center p-1.5 shrink-0">
-              <img
-                src="/dxmd-mark.png"
-                alt="DXMD Logo"
-                width={26}
-                height={26}
-                className="w-full h-full object-contain"
-              />
-            </div>
-            <div className={`flex flex-col leading-tight min-w-0 ${isCollapsed ? 'md:hidden' : ''}`}>
-              <span className="text-lg font-bold text-[#c19d68] uppercase tracking-wider font-avo-bold truncate">
-                DXMD
-              </span>
-              <span className="text-[10px] text-gray-400 uppercase tracking-widest truncate">
-                Admin Portal
-              </span>
-            </div>
+            {isCollapsed ? (
+              <div className="w-9 h-9 rounded-lg bg-white flex items-center justify-center p-1.5 shrink-0 shadow-sm">
+                <img
+                  src="/dxmd-mark.png"
+                  alt="DXMD Logo"
+                  width={26}
+                  height={26}
+                  className="w-full h-full object-contain"
+                />
+              </div>
+            ) : (
+              <div className="bg-white/95 rounded-xl px-2.5 py-1.5 shadow-sm">
+                <img
+                  src="/logo-horizol.png"
+                  alt="DXMD Vietnam — Admin Portal"
+                  width={160}
+                  height={30}
+                  className="h-7 w-auto object-contain"
+                />
+              </div>
+            )}
           </Link>
           
           <button onClick={() => setIsCollapsed(!isCollapsed)} className="hidden md:flex absolute -right-3 top-7 bg-[#162a40] text-white p-1 rounded-full border border-white/10 hover:bg-[#c19d68] transition-colors z-20 shadow-lg">
@@ -136,11 +140,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       {/* Main Content */}
       <main className={`flex-1 flex flex-col min-h-screen min-w-0 relative z-0 transition-all duration-300 ${isCollapsed ? 'md:ml-20' : 'md:ml-64'}`}>
         <header className="md:hidden border-b border-white/10 bg-[#0e1e2e] p-4 flex items-center justify-between sticky top-0 z-30">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-white/10 border border-white/15 flex items-center justify-center p-1">
-              <img src="/dxmd-mark.png" alt="DXMD Logo" width={24} height={24} className="w-full h-full object-contain" />
-            </div>
-            <span className="text-lg font-bold text-[#c19d68] uppercase tracking-wider font-avo-bold">DXMD</span>
+          <div className="bg-white/95 rounded-xl px-2.5 py-1 shadow-sm">
+            <img src="/logo-horizol.png" alt="DXMD Vietnam" width={140} height={26} className="h-6 w-auto object-contain" />
           </div>
           <button onClick={() => setIsMobileMenuOpen(true)} className="text-gray-400 hover:text-white p-1">
             <Menu size={24} />
