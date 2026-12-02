@@ -43,6 +43,10 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-gotham: "SVN Gotham", sans-serif;
+  --font-gotham-book: "SVN Gotham Book", sans-serif;
+  --font-avo: "SVN Avo", sans-serif;
+  --font-avo-bold: "SVN Avo bold", sans-serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -193,4 +197,48 @@
 .realmap-marker[data-active="true"] .realmap-marker-tooltip {
   opacity: 1;
   transform: translate(-50%, 0);
+}
+
+/* Invitation & Avatar Suite Animations & Fonts */
+@keyframes shimmer {
+  100% {
+    transform: translateX(200%) skewX(12deg);
+  }
+}
+
+.transform-component {
+  width: 100%;
+  height: auto;
+}
+
+@font-face {
+  font-family: "SVN Gotham Book";
+  src: url("/fonts/SVN-Gotham XLight.otf") format("opentype");
+  font-weight: 100;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "SVN Gotham";
+  src: url("/fonts/SVN-Gotham Book.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "SVN Avo bold";
+  src: url("/fonts/SVN-Avo bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "SVN Avo";
+  src: url("/fonts/SVN-AVO.TTF") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
 }

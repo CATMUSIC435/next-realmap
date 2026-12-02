@@ -19,13 +19,13 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "Bản Đồ Bất Động Sản | DXMD Vietnam",
-    template: "%s | Bản Đồ Bất Động Sản",
+    default: "Bản Đồ Bất Động Sản 3D | DXMD Vietnam",
+    template: "%s | DXMD Vietnam",
   },
   icons: {
-    icon: "https://dxmdvietnam.vn/files/2022/07/favicon-dxmd-vietnam.png",
-    shortcut: "https://dxmdvietnam.vn/files/2022/07/favicon-dxmd-vietnam.png",
-    apple: "https://dxmdvietnam.vn/files/2022/07/favicon-dxmd-vietnam.png",
+    icon: "/dxmd-mark.png",
+    shortcut: "/dxmd-mark.png",
+    apple: "/apple-touch-icon.png",
   },
   description: "Trải nghiệm bản đồ dự án bất động sản tương tác 3D. Khám phá các dự án tiềm năng, xem thông tin nhà mẫu, video review và nhận chỉ đường chính xác.",
   keywords: ["bản đồ bất động sản", "DXMD Vietnam", "bản đồ dự án", "bất động sản 3D", "real estate map", "nhà mẫu"],
@@ -41,9 +41,6 @@ export const metadata: Metadata = {
       "max-snippet": -1,
     },
   },
-  alternates: {
-    canonical: "/",
-  },
   openGraph: {
     type: "website",
     locale: "vi_VN",
@@ -53,7 +50,7 @@ export const metadata: Metadata = {
     siteName: "DXMD RealMap",
     images: [
       {
-        url: "https://dxmdvietnam.vn/wp-content/uploads/2023/10/banner-dxmd.jpg", // Fallback banner default
+        url: "/og-image.jpg",
         width: 1200,
         height: 630,
         alt: "DXMD Vietnam Real Estate Map",
@@ -65,7 +62,7 @@ export const metadata: Metadata = {
     title: "Bản Đồ Bất Động Sản Tương Tác | DXMD Vietnam",
     description:
       "Khám phá các dự án bất động sản qua không gian bản đồ mở. Xem chi tiết vị trí, nhà mẫu và tìm lộ trình di chuyển nhanh chóng.",
-    images: ["https://dxmdvietnam.vn/wp-content/uploads/2023/10/banner-dxmd.jpg"],
+    images: ["/og-image.jpg"],
   },
 };
 
@@ -80,6 +77,7 @@ export default function RootLayout({
         <link rel="preconnect" href="https://api.mapbox.com" crossOrigin="anonymous" />
         <link rel="preconnect" href="https://events.mapbox.com" crossOrigin="anonymous" />
         <link rel="preconnect" href="https://dxmdvietnam.vn" />
+        <link rel="alternate" type="text/plain" href="/llms.txt" title="DXMD RealMap AI Knowledge Index" />
       </head>
       <body
         className={`${beVietnamPro.variable} ${geistMono.variable} font-sans antialiased`}

@@ -8,15 +8,7 @@ import { buildProjectFaqs, buildProjectJsonLd, safeJsonLd } from "@/lib/seo";
 import { HCM_FALLBACK_COORDS, parseCoords } from "@/lib/utils";
 
 export const revalidate = 120;
-
-export async function generateStaticParams() {
-  try {
-    const projects = await fetchProjectList();
-    return projects.map((p) => ({ slug: p.slug }));
-  } catch {
-    return [];
-  }
-}
+export const dynamicParams = true;
 
 export async function generateMetadata({
   params,
@@ -33,9 +25,11 @@ export async function generateMetadata({
     const titleText = project.title || "Dự án";
     const imageUrl =
       project.acf?.banner_img || project.acf?.logo || project.acf?.hinh_anh_du_an || "";
-    const descriptionText =
+    const rawDesc =
       project.summaryText ||
       `Xem bản đồ vị trí 3D, chỉ đường GPS, nhà mẫu, tiện ích xung quanh và thông tin chi tiết dự án ${titleText} tại ${project.location}.`;
+    const descriptionText =
+      rawDesc.length > 158 ? `${rawDesc.slice(0, 155).replace(/\s+\S*$/, "")}…` : rawDesc;
 
     return {
       title: `Vị trí dự án ${titleText} (${project.region})`,
@@ -109,7 +103,7 @@ export default async function ProjectSingleMapPage({
   const faqs = buildProjectFaqs(project, coords);
 
   return (
-    <div className="h-dvh w-screen bg-gray-50 overflow-hidden">
+    <main className="h-dvh w-screen bg-gray-50 overflow-hidden">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }}
@@ -160,6 +154,6 @@ export default async function ProjectSingleMapPage({
       >
         <SingleMapDynamic project={project} lat={coords.lat} lng={coords.lng} />
       </Suspense>
-    </div>
+    </main>
   );
 }

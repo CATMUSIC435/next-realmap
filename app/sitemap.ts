@@ -1,26 +1,38 @@
 import { MetadataRoute } from "next";
 import { fetchSitemapEntries } from "@/lib/projects";
+import { fetchNewsSitemapEntries } from "@/lib/news";
+import { db } from "@/lib/db/drizzle";
+import { avatarTemplates } from "@/lib/db/schema";
 import { SITE_URL } from "@/lib/utils";
 
 export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = SITE_URL;
+  const nowIso = new Date().toISOString();
 
-  let entries: Array<{ slug: string; lastModified: string; eventSlugs: string[] }> = [];
-  try {
-    entries = await fetchSitemapEntries();
-  } catch (err) {
-    console.error("Failed to fetch projects for sitemap", err);
-  }
+  const [projectEntries, newsEntries, avatarRows] = await Promise.all([
+    fetchSitemapEntries().catch((err) => {
+      console.error("Failed to fetch projects for sitemap:", err);
+      return [] as Array<{ slug: string; lastModified: string; eventSlugs: string[] }>;
+    }),
+    fetchNewsSitemapEntries().catch((err) => {
+      console.error("Failed to fetch news for sitemap:", err);
+      return [] as Array<{ slug: string; modified: string }>;
+    }),
+    db
+      .select({ slug: avatarTemplates.slug, updatedAt: avatarTemplates.updated_at })
+      .from(avatarTemplates)
+      .catch(() => [] as Array<{ slug: string; updatedAt: Date | null }>),
+  ]);
 
   const projectUrls: MetadataRoute.Sitemap = [];
-  for (const entry of entries) {
+  for (const entry of projectEntries) {
     projectUrls.push({
       url: `${baseUrl}/du-an/${entry.slug}`,
       lastModified: entry.lastModified,
       changeFrequency: "weekly",
-      priority: 0.8,
+      priority: 0.85,
     });
 
     for (const eventSlug of entry.eventSlugs) {
@@ -33,13 +45,47 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }
   }
 
+  const newsUrls: MetadataRoute.Sitemap = newsEntries.map((post) => ({
+    url: `${baseUrl}/tin-tuc/${post.slug}`,
+    lastModified: post.modified,
+    changeFrequency: "weekly",
+    priority: 0.8,
+  }));
+
+  const avatarUrls: MetadataRoute.Sitemap = avatarRows.map((row) => ({
+    url: `${baseUrl}/avatar/${row.slug}`,
+    lastModified: row.updatedAt ? row.updatedAt.toISOString() : nowIso,
+    changeFrequency: "weekly",
+    priority: 0.7,
+  }));
+
   return [
     {
       url: `${baseUrl}/`,
-      lastModified: new Date().toISOString(),
+      lastModified: nowIso,
       changeFrequency: "daily",
       priority: 1.0,
     },
+    {
+      url: `${baseUrl}/tin-tuc`,
+      lastModified: nowIso,
+      changeFrequency: "daily",
+      priority: 0.9,
+    },
+    {
+      url: `${baseUrl}/avatar`,
+      lastModified: nowIso,
+      changeFrequency: "weekly",
+      priority: 0.8,
+    },
+    {
+      url: `${baseUrl}/invitations`,
+      lastModified: nowIso,
+      changeFrequency: "weekly",
+      priority: 0.75,
+    },
     ...projectUrls,
+    ...newsUrls,
+    ...avatarUrls,
   ];
 }

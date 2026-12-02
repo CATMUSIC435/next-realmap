@@ -1,5 +1,6 @@
 import { DEFAULT_HOTLINE, SITE_URL, parseCoords } from "@/lib/utils";
 import type { Coords, ProjectDetail, ProjectEvent, ProjectListItem } from "@/types/project";
+import type { NewsDetail, NewsListItem } from "@/lib/news";
 
 /**
  * Safely serializes JSON-LD for `<script type="application/ld+json">`, escaping `<`
@@ -51,9 +52,43 @@ export function buildHomeJsonLd(projects: ProjectListItem[]) {
         "@type": "RealEstateAgent",
         "@id": `${SITE_URL}/#organization`,
         name: "DXMD Vietnam — Bản Đồ Bất Động Sản RealMap",
+        alternateName: "Công ty Cổ phần DXMD Việt Nam",
         url: SITE_URL,
-        logo: "https://dxmdvietnam.vn/files/2022/07/favicon-dxmd-vietnam.png",
+        sameAs: ["https://dxmdvietnam.vn"],
+        logo: `${SITE_URL}/dxmd-mark.png`,
+        image: `${SITE_URL}/og-image.jpg`,
+        description:
+          "Công ty Cổ phần DXMD Việt Nam (DatXanh Services) — Top 10 Thương hiệu Quốc gia ngành Bất động sản 2026 & Top 10 Sàn giao dịch BĐS xuất sắc VARS Awards 2025.",
         telephone: DEFAULT_HOTLINE,
+        hasMap: "https://www.google.com/maps/search/?api=1&query=10.8384,106.7155",
+        geo: {
+          "@type": "GeoCoordinates",
+          latitude: 10.8384,
+          longitude: 106.7155,
+        },
+        openingHoursSpecification: [
+          {
+            "@type": "OpeningHoursSpecification",
+            dayOfWeek: [
+              "Monday",
+              "Tuesday",
+              "Wednesday",
+              "Thursday",
+              "Friday",
+              "Saturday",
+              "Sunday",
+            ],
+            opens: "08:00",
+            closes: "18:00",
+          },
+        ],
+        contactPoint: {
+          "@type": "ContactPoint",
+          telephone: DEFAULT_HOTLINE,
+          contactType: "customer service",
+          areaServed: "VN",
+          availableLanguage: ["Vietnamese"],
+        },
         address: {
           "@type": "PostalAddress",
           streetAddress: "105 Quốc lộ 13, Phường Hiệp Bình",
@@ -292,6 +327,206 @@ export function buildEventJsonLd(
           },
         },
         organizer: {
+          "@type": "Organization",
+          name: "DXMD Vietnam",
+          url: SITE_URL,
+        },
+      },
+    ],
+  };
+}
+
+export function buildNewsListJsonLd(posts: NewsListItem[]) {
+  const pageUrl = `${SITE_URL}/tin-tuc`;
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "Trang chủ", item: SITE_URL },
+          { "@type": "ListItem", position: 2, name: "Tin tức bất động sản", item: pageUrl },
+        ],
+      },
+      {
+        "@type": "CollectionPage",
+        "@id": `${pageUrl}#collection`,
+        url: pageUrl,
+        name: "Tin Tức Bất Động Sản, Thị Trường & Dự Án | DXMD Vietnam",
+        description:
+          "Cập nhật tin tức thị trường bất động sản TP.HCM, Bình Dương, Đồng Nai, tiến độ dự án nổi bật và hoạt động từ Công ty Cổ phần DXMD Việt Nam.",
+        inLanguage: "vi-VN",
+        isPartOf: { "@id": `${SITE_URL}/#website` },
+        mainEntity: {
+          "@type": "ItemList",
+          numberOfItems: posts.length,
+          itemListElement: posts.slice(0, 20).map((post, idx) => ({
+            "@type": "ListItem",
+            position: idx + 1,
+            url: `${SITE_URL}/tin-tuc/${post.slug}`,
+            name: post.title,
+          })),
+        },
+      },
+    ],
+  };
+}
+
+export function buildNewsArticleJsonLd(article: NewsDetail) {
+  const articleUrl = `${SITE_URL}/tin-tuc/${article.slug}`;
+  const primaryCat = article.categories[0];
+
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "Trang chủ", item: SITE_URL },
+          { "@type": "ListItem", position: 2, name: "Tin tức", item: `${SITE_URL}/tin-tuc` },
+          ...(primaryCat
+            ? [
+                {
+                  "@type": "ListItem",
+                  position: 3,
+                  name: primaryCat.name,
+                  item: `${SITE_URL}/tin-tuc?chuyen-muc=${encodeURIComponent(primaryCat.slug)}`,
+                },
+                {
+                  "@type": "ListItem",
+                  position: 4,
+                  name: article.title,
+                  item: articleUrl,
+                },
+              ]
+            : [
+                {
+                  "@type": "ListItem",
+                  position: 3,
+                  name: article.title,
+                  item: articleUrl,
+                },
+              ]),
+        ],
+      },
+      {
+        "@type": "NewsArticle",
+        "@id": `${articleUrl}#article`,
+        mainEntityOfPage: {
+          "@type": "WebPage",
+          "@id": articleUrl,
+        },
+        headline: article.title,
+        description: article.excerpt || article.plainTextSummary,
+        image: article.image ? [article.image] : [`${SITE_URL}/og-image.jpg`],
+        datePublished: article.date,
+        dateModified: article.modified || article.date,
+        inLanguage: "vi-VN",
+        wordCount: article.wordCount,
+        articleSection: primaryCat?.name || "Tin tức bất động sản",
+        keywords: article.tags.map((t) => t.name).join(", ") || undefined,
+        author: {
+          "@type": "Organization",
+          name: article.authorName || "DXMD Vietnam",
+          url: SITE_URL,
+        },
+        publisher: {
+          "@type": "Organization",
+          "@id": `${SITE_URL}/#organization`,
+          name: "Công ty Cổ phần DXMD Việt Nam",
+          url: SITE_URL,
+          logo: {
+            "@type": "ImageObject",
+            url: "https://dxmdvietnam.vn/files/2022/07/favicon-dxmd-vietnam.png",
+          },
+        },
+      },
+    ],
+  };
+}
+
+export function buildAvatarCollectionJsonLd(
+  templates: Array<{ slug: string; title: string; content?: string | null; image_url?: string | null }>
+) {
+  const pageUrl = `${SITE_URL}/avatar`;
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "Trang chủ", item: SITE_URL },
+          { "@type": "ListItem", position: 2, name: "Tạo Avatar Chiến Dịch", item: pageUrl },
+        ],
+      },
+      {
+        "@type": "WebApplication",
+        name: "Công cụ Tạo Avatar Chiến Dịch DXMD Vietnam",
+        url: pageUrl,
+        applicationCategory: "DesignApplication",
+        operatingSystem: "All",
+        inLanguage: "vi-VN",
+        offers: {
+          "@type": "Offer",
+          price: "0",
+          priceCurrency: "VND",
+        },
+        publisher: {
+          "@type": "Organization",
+          name: "DXMD Vietnam",
+          url: SITE_URL,
+        },
+      },
+      {
+        "@type": "ItemList",
+        name: "Danh sách khung Avatar chiến dịch DXMD Vietnam",
+        numberOfItems: templates.length,
+        itemListElement: templates.map((t, i) => ({
+          "@type": "ListItem",
+          position: i + 1,
+          url: `${SITE_URL}/avatar/${t.slug}`,
+          name: t.title,
+          image: t.image_url || undefined,
+        })),
+      },
+    ],
+  };
+}
+
+export function buildAvatarDetailJsonLd(template: {
+  slug: string;
+  title: string;
+  content?: string | null;
+  image_url?: string | null;
+}) {
+  const pageUrl = `${SITE_URL}/avatar/${template.slug}`;
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "Trang chủ", item: SITE_URL },
+          { "@type": "ListItem", position: 2, name: "Tạo Avatar Chiến Dịch", item: `${SITE_URL}/avatar` },
+          { "@type": "ListItem", position: 3, name: template.title, item: pageUrl },
+        ],
+      },
+      {
+        "@type": "WebApplication",
+        name: `Tạo Avatar - ${template.title}`,
+        description:
+          template.content || `Công cụ tạo avatar chiến dịch ${template.title} cùng DXMD Vietnam.`,
+        url: pageUrl,
+        image: template.image_url || `${SITE_URL}/og-image.jpg`,
+        applicationCategory: "DesignApplication",
+        operatingSystem: "All",
+        inLanguage: "vi-VN",
+        offers: {
+          "@type": "Offer",
+          price: "0",
+          priceCurrency: "VND",
+        },
+        publisher: {
           "@type": "Organization",
           name: "DXMD Vietnam",
           url: SITE_URL,

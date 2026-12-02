@@ -256,8 +256,91 @@ export async function wpFetchBuffer(
   throw lastError;
 }
 
-export async function wpFetchJson<T>(url: string, timeoutMs = 10_000): Promise<T> {
-  const maxAttempts = 3;
+export async function wpRequest(
+  url: string,
+  options: {
+    method?: "GET" | "POST" | "DELETE";
+    headers?: Record<string, string>;
+    body?: Buffer;
+    timeoutMs?: number;
+  } = {}
+): Promise<{
+  status: number;
+  ok: boolean;
+  headers: http.IncomingHttpHeaders;
+  text: string;
+  json: <T = any>() => T;
+}> {
+  const { method = "GET", headers = {}, body, timeoutMs = 15_000 } = options;
+
+  const execOnce = () =>
+    new Promise<{
+      status: number;
+      ok: boolean;
+      headers: http.IncomingHttpHeaders;
+      text: string;
+      json: <T = any>() => T;
+    }>(
+      (resolve, reject) => {
+        const req = https.request(
+          url,
+          {
+            method,
+            agent: getWpAgent(),
+            timeout: timeoutMs,
+            headers: {
+              "User-Agent": "DXMD-RealMap/1.0",
+              ...(body ? { "Content-Length": String(body.byteLength) } : {}),
+              ...headers,
+            },
+          },
+          (res) => {
+            const status = res.statusCode || 0;
+            const chunks: Buffer[] = [];
+            res.on("data", (c) => chunks.push(c));
+            res.on("end", () => {
+              const text = Buffer.concat(chunks).toString("utf8");
+              resolve({
+                status,
+                ok: status >= 200 && status < 300,
+                headers: res.headers,
+                text,
+                json: <T = any>() => JSON.parse(text) as T,
+              });
+            });
+          }
+        );
+
+        req.on("timeout", () => {
+          req.destroy(new Error(`WordPress request timeout after ${timeoutMs}ms`));
+        });
+        req.on("error", reject);
+        if (body) req.write(body);
+        req.end();
+      }
+    );
+
+  try {
+    return await execOnce();
+  } catch (err: any) {
+    const code = err?.code || err?.cause?.code;
+    if (
+      code === "UNABLE_TO_VERIFY_LEAF_SIGNATURE" ||
+      code === "UNABLE_TO_GET_ISSUER_CERT" ||
+      code === "UNABLE_TO_GET_ISSUER_CERT_LOCALLY"
+    ) {
+      const hostname = new URL(url).hostname;
+      const refreshed = await refreshLetsEncryptChainForHost(hostname);
+      if (refreshed) {
+        return await execOnce();
+      }
+    }
+    throw err;
+  }
+}
+
+export async function wpFetchJson<T>(url: string, timeoutMs = 8_000): Promise<T> {
+  const maxAttempts = 2;
   let lastError: unknown;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {

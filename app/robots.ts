@@ -2,14 +2,25 @@ import type { MetadataRoute } from "next";
 import { SITE_URL } from "@/lib/utils";
 
 export default function robots(): MetadataRoute.Robots {
+  const publicAllow = [
+    "/",
+    "/du-an/",
+    "/tin-tuc/",
+    "/avatar/",
+    "/invitations/",
+    "/llms.txt",
+    "/llms-full.txt",
+  ];
+  const privateDisallow = ["/api/", "/dashboard/", "/share/"];
+
   return {
     rules: [
       {
         userAgent: "*",
-        allow: ["/", "/du-an/", "/llms.txt", "/llms-full.txt"],
-        disallow: ["/api/"],
+        allow: publicAllow,
+        disallow: privateDisallow,
       },
-      // Explicitly welcome AI Search & Answer Engine crawlers (GEO / AEO)
+      // Explicitly welcome AI Search & Answer Engine crawlers (AIO / GEO / AEO)
       {
         userAgent: [
           "GPTBot",
@@ -17,11 +28,12 @@ export default function robots(): MetadataRoute.Robots {
           "ChatGPT-User",
           "PerplexityBot",
           "ClaudeBot",
+          "anthropic-ai",
           "Google-Extended",
           "Applebot-Extended",
         ],
-        allow: ["/", "/du-an/", "/llms.txt", "/llms-full.txt"],
-        disallow: ["/api/"],
+        allow: publicAllow,
+        disallow: privateDisallow,
       },
     ],
     sitemap: `${SITE_URL}/sitemap.xml`,

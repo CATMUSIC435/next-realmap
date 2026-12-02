@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import MapBoxDynamic from "@/components/MapBoxDynamic";
 import { fetchProjectList } from "@/lib/projects";
@@ -5,6 +6,18 @@ import { buildHomeJsonLd, safeJsonLd } from "@/lib/seo";
 import type { ProjectListItem } from "@/types/project";
 
 export const revalidate = 300;
+
+export const metadata: Metadata = {
+  alternates: {
+    canonical: "/",
+  },
+  other: {
+    "geo.region": "VN-SG",
+    "geo.placename": "TP. Thủ Đức, TP. Hồ Chí Minh",
+    "geo.position": "10.8384;106.7155",
+    ICBM: "10.8384, 106.7155",
+  },
+};
 
 export default async function Home() {
   const position = { lat: 10.82893655810392, lng: 106.71405486301626 };
@@ -34,6 +47,13 @@ export default async function Home() {
             Dương, Đồng Nai và vùng phụ cận kèm tọa độ GPS, nhà mẫu, Virtual Tour 360°, mặt bằng và
             chỉ đường trực tiếp.
           </p>
+          <nav aria-label="Điều hướng nền tảng DXMD">
+            <ul>
+              <li><Link href="/tin-tuc">Tin tức thị trường &amp; dự án bất động sản DXMD Vietnam</Link></li>
+              <li><Link href="/avatar">Tạo Avatar chiến dịch DXMD Vietnam</Link></li>
+              <li><Link href="/invitations">Tạo Thư mời sự kiện DXMD Vietnam</Link></li>
+            </ul>
+          </nav>
           <nav aria-label="Danh mục dự án">
             <ul>
               {initialProjects.map((project) => (

@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useMapStore } from "@/hooks/useMapStore";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,6 +15,8 @@ import {
   Navigation,
   Loader2,
   View,
+  Ticket,
+  Newspaper,
 } from "lucide-react";
 import { haversineDistanceKm, getOptimizedThumbUrl } from "@/lib/utils";
 import type { ProjectListItem } from "@/types/project";
@@ -419,6 +422,34 @@ export default function ProjectSidebar({
                   </div>
                 );
               })}
+          </div>
+
+          {/* Quick Links to Integrated Avatar, Invitation & News Suite */}
+          <div className="p-2 border-t border-gray-200/70 bg-gray-50/90 grid grid-cols-3 gap-1 shrink-0">
+            <Link
+              href="/avatar"
+              className="flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-[10px] font-semibold text-gray-700 hover:bg-blue-50 hover:text-blue-700 transition-colors"
+              title="Tạo Avatar Chiến dịch"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+              <span className="truncate">Avatar</span>
+            </Link>
+            <Link
+              href="/invitations"
+              className="flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-[10px] font-semibold text-gray-700 hover:bg-blue-50 hover:text-blue-700 transition-colors"
+              title="Tạo Thư Mời Sự Kiện"
+            >
+              <Ticket className="w-3.5 h-3.5 text-blue-600" />
+              <span className="truncate">Thư mời</span>
+            </Link>
+            <Link
+              href="/tin-tuc"
+              className="flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-[10px] font-semibold text-gray-700 hover:bg-blue-50 hover:text-blue-700 transition-colors"
+              title="Tin tức thị trường & dự án DXMD Vietnam"
+            >
+              <Newspaper className="w-3.5 h-3.5 text-emerald-600" />
+              <span className="truncate">Tin tức</span>
+            </Link>
           </div>
         </div>
       </div>

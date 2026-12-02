@@ -29,6 +29,13 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  experimental: {
+    cpus: 2,
+    staticGenerationMaxConcurrency: 2,
+    serverActions: {
+      bodySizeLimit: "10mb",
+    },
+  },
   images: {
     formats: ["image/avif", "image/webp"],
     minimumCacheTTL: 3600,
@@ -40,6 +47,14 @@ const nextConfig: NextConfig = {
       {
         protocol: "http",
         hostname: "dxmdvietnam.vn",
+      },
+      {
+        protocol: "https",
+        hostname: "marketing.dxmdvietnam.vn",
+      },
+      {
+        protocol: "https",
+        hostname: "res.cloudinary.com",
       },
     ],
   },
