@@ -1,56 +1,104 @@
-import { useState, useEffect } from "react";
+"use client";
+import { useState, useEffect, useCallback } from "react";
+import {
+  DEFAULT_PROJECT_IMAGE,
+  HCM_FALLBACK_COORDS,
+  decodeHtmlEntities,
+  extractRegion,
+  extractTqSpec,
+  normalizeUrl,
+  parseCoords,
+  resolveProjectLocation,
+  sanitizeHtml,
+  stripHtml,
+} from "@/lib/utils";
+import type { ProjectListItem } from "@/types/project";
 
-export const useProjects = () => {
-  const [projects, setProjects] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState(null);
+export const useProjects = (initialProjects?: ProjectListItem[]) => {
+  const hasInitial = Boolean(initialProjects && initialProjects.length > 0);
+  const [projects, setProjects] = useState<ProjectListItem[]>(initialProjects || []);
+  const [isLoading, setIsLoading] = useState(!hasInitial);
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const fetchProjects = async () => {
-      try {
-        const res = await fetch("https://dxmdvietnam.vn/wp-json/wp/v2/du-an?per_page=100");
-        const data = await res.json();
-        
-        const formattedProjects = data.map((d: any) => {
-          let coords = null;
-          
-          if (d.acf["vị_tri"]) {
-            const parts = d.acf["vị_tri"].split(",");
-            if (parts.length >= 2) coords = { lat: parseFloat(parts[0]), lng: parseFloat(parts[1]) };
-          }
+  const fetchProjects = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const res = await fetch(
+        "https://dxmdvietnam.vn/wp-json/wp/v2/du-an?per_page=100&_fields=id,slug,title,excerpt,acf"
+      );
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const data = await res.json();
 
-          if (!coords || isNaN(coords.lat) || isNaN(coords.lng)) {
-            // Default random around HCM center
-            coords = {
-              lat: 10.7769 + (Math.random() - 0.5) * 0.1,
-              lng: 106.7009 + (Math.random() - 0.5) * 0.1,
-            };
-          }
+      const formattedProjects: ProjectListItem[] = (Array.isArray(data) ? data : []).map(
+        (d: any) => {
+          const acf = d.acf || {};
+          const coords = parseCoords(acf["vị_tri"]) ?? {
+            lat: HCM_FALLBACK_COORDS.lat,
+            lng: HCM_FALLBACK_COORDS.lng,
+          };
 
-          const title = (d.title.rendered || "").replace(/&#8211;/g, "-").replace(/&#038;/g, "&");
-          const image = d.acf.banner_img || d.acf.logo || "/images/diamond-boulevard-dark-1.png";
+          const title = decodeHtmlEntities(d.title?.rendered || "").trim() || "Dự án";
+          const image =
+            acf.banner_img || acf.logo || acf.hinh_anh_du_an || DEFAULT_PROJECT_IMAGE;
+          const location = resolveProjectLocation(acf, coords);
+          const region = extractRegion(
+            `${location} ${stripHtml(acf.tq_content)} ${stripHtml(acf.gt_location)}`,
+            coords
+          );
 
           return {
             id: d.id,
-            title: title,
-            image: image,
+            slug: d.slug,
+            title,
+            image,
+            bannerImg: acf.banner_img || undefined,
+            logoWhite: acf.logo_white || undefined,
             lat: coords.lat,
             lng: coords.lng,
-            originalData: d,
+            location,
+            region,
+            developer: extractTqSpec(acf, /chủ đầu tư|chu dau tu|phát triển/i),
+            bank: extractTqSpec(acf, /ngân hàng|ngan hang/i),
+            phone: acf.gt_phone?.trim() || undefined,
+            website: normalizeUrl(acf.link_page || acf.gt_web),
+            slogan: acf.gt_slogan?.trim() || undefined,
+            has360: Boolean(acf.tv_360 && String(acf.tv_360).trim()),
+            hasModelHouse: Boolean(acf["vị_tri_nha_mẫu"] && parseCoords(acf["vị_tri_nha_mẫu"])),
+            hasVideo: Boolean(
+              (Array.isArray(acf.tv_video) && acf.tv_video.length > 0) ||
+                acf.video_youtube ||
+                acf.video_tiktok
+            ),
+            tqTitle: acf.tq_title || undefined,
+            tqTitleSub: acf.tq_title_sub || undefined,
+            gtDesc: acf.gt_desc || undefined,
+            summaryText: stripHtml(acf.gt_desc || acf.tq_content || d.excerpt?.rendered).slice(
+              0,
+              260
+            ),
+            excerptHtml: d.excerpt?.rendered ? sanitizeHtml(d.excerpt.rendered) : undefined,
+            tqList: Array.isArray(acf.tq_list) ? acf.tq_list : undefined,
           };
-        });
-        
-        setProjects(formattedProjects);
-      } catch (err: any) {
-        console.error(err);
-        setError(err);
-      } finally {
-        setIsLoading(false);
-      }
-    };
+        }
+      );
 
-    fetchProjects();
+      setProjects(formattedProjects);
+    } catch (err) {
+      console.error("Failed to fetch projects:", err);
+      setError("Không thể tải danh sách dự án. Vui lòng thử lại.");
+    } finally {
+      setIsLoading(false);
+    }
   }, []);
 
-  return { projects, isLoading, error };
+  useEffect(() => {
+    if (!hasInitial) {
+      fetchProjects();
+    }
+  }, [hasInitial, fetchProjects]);
+
+  return { projects, isLoading, error, retry: fetchProjects };
 };

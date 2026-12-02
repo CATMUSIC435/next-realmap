@@ -1,20 +1,29 @@
+"use client";
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Loader2, Search } from "lucide-react";
+import { Loader2, Search, X, AlertCircle, Plane, Building2, Landmark } from "lucide-react";
 
 interface LocationInputProps {
   show: boolean;
+  onClose?: () => void;
   onLocationSelected: (lng: number, lat: number) => void;
   isRouting: boolean;
   error: string;
 }
 
+const QUICK_LANDMARKS = [
+  { label: "Sân bay TSN", lat: 10.818463, lng: 106.658825, icon: Plane },
+  { label: "Quận 1 (Bến Thành)", lat: 10.772461, lng: 106.698055, icon: Landmark },
+  { label: "Landmark 81", lat: 10.794993, lng: 106.721821, icon: Building2 },
+] as const;
+
 export default function LocationInput({
   show,
+  onClose,
   onLocationSelected,
   isRouting,
-  error: parentError
+  error: parentError,
 }: LocationInputProps) {
   const [address, setAddress] = useState("");
   const [suggestions, setSuggestions] = useState<any[]>([]);
@@ -27,18 +36,25 @@ export default function LocationInput({
       setSuggestions([]);
       return;
     }
+    const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
         const query = await fetch(
-          `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(address)}.json?access_token=${process.env.NEXT_PUBLIC_MAPBOX_TOKEN}&autocomplete=true&limit=5&country=VN`
+          `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(address)}.json?access_token=${process.env.NEXT_PUBLIC_MAPBOX_TOKEN}&autocomplete=true&limit=5&country=VN`,
+          { signal: controller.signal }
         );
         const json = await query.json();
         if (json.features) setSuggestions(json.features);
-      } catch (err) {
-        console.error("Autocomplete failed:", err);
+      } catch (err: any) {
+        if (err?.name !== "AbortError") {
+          console.error("Autocomplete failed:", err);
+        }
       }
-    }, 400);
-    return () => clearTimeout(timer);
+    }, 350);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [address]);
 
   const handleSearchClick = async () => {
@@ -47,7 +63,9 @@ export default function LocationInput({
     setShowSuggestions(false);
     setIsSearching(true);
     try {
-      const res = await fetch(`https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(address)}.json?access_token=${process.env.NEXT_PUBLIC_MAPBOX_TOKEN}&limit=1&country=VN`);
+      const res = await fetch(
+        `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(address)}.json?access_token=${process.env.NEXT_PUBLIC_MAPBOX_TOKEN}&limit=1&country=VN`
+      );
       const data = await res.json();
       if (data.features && data.features.length > 0) {
         const [lng, lat] = data.features[0].center;
@@ -55,7 +73,7 @@ export default function LocationInput({
       } else {
         setLocalError("Không tìm thấy địa điểm phù hợp.");
       }
-    } catch (e) {
+    } catch {
       setLocalError("Lỗi tìm kiếm, xin thử lại.");
     } finally {
       setIsSearching(false);
@@ -77,38 +95,79 @@ export default function LocationInput({
   const isBusy = isRouting || isSearching;
 
   return (
-    <div className="absolute bottom-28 left-1/2 -translate-x-1/2 z-10 w-[95%] max-w-[480px] bg-white/95 backdrop-blur-md p-3 rounded-2xl shadow-xl flex flex-col gap-2 border border-gray-100 animate-in slide-in-from-bottom-4">
+    <div className="absolute bottom-[158px] sm:bottom-28 left-1/2 -translate-x-1/2 z-20 w-[94%] max-w-[520px] bg-white/95 backdrop-blur-md p-3 rounded-2xl shadow-xl flex flex-col gap-2 border border-gray-100 animate-in slide-in-from-bottom-4 duration-200">
+      <div className="flex items-center justify-between gap-2 px-0.5">
+        <span className="text-xs font-semibold text-gray-600">
+          Chọn điểm mốc nhanh hoặc nhập điểm xuất phát
+        </span>
+        {onClose && (
+          <button
+            onClick={onClose}
+            className="text-gray-400 hover:text-gray-600 p-0.5 rounded-full"
+            title="Đóng"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        )}
+      </div>
+
+      {/* Quick Landmark Shortcuts */}
+      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        {QUICK_LANDMARKS.map((lm) => {
+          const Icon = lm.icon;
+          return (
+            <button
+              key={lm.label}
+              disabled={isBusy}
+              onClick={() => {
+                setAddress(lm.label);
+                setShowSuggestions(false);
+                onLocationSelected(lm.lng, lm.lat);
+              }}
+              className="whitespace-nowrap inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-100 transition-colors"
+            >
+              <Icon className="w-3 h-3" />
+              {lm.label}
+            </button>
+          );
+        })}
+      </div>
+
       {displayError && (
-        <p className="text-sm text-red-500 font-medium px-1 flex items-center gap-1.5">
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-          {displayError}
+        <p className="text-xs sm:text-sm text-rose-600 font-medium px-1 flex items-center gap-1.5">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{displayError}</span>
         </p>
       )}
+
       <div className="relative">
         <div className="flex items-center gap-2">
-          <Input 
-            placeholder="Nhập địa điểm bắt đầu (VD: Quận 1, TPHCM)..." 
+          <Input
+            placeholder="Nhập địa chỉ bất kỳ (VD: Ngã tư Hàng Xanh)..."
             value={address}
             onChange={(e) => setAddress(e.target.value)}
             onFocus={() => setShowSuggestions(true)}
-            onKeyDown={(e) => e.key === 'Enter' && handleSearchClick()}
-            className="flex-1 bg-white border-gray-200 focus-visible:ring-blue-500 rounded-xl"
+            onKeyDown={(e) => e.key === "Enter" && handleSearchClick()}
+            className="flex-1 bg-white border-gray-200 focus-visible:ring-blue-500 rounded-xl text-sm"
             autoFocus
           />
-          <Button 
-            onClick={handleSearchClick} 
+          <Button
+            onClick={handleSearchClick}
             disabled={isBusy || !address.trim()}
-            className="rounded-xl px-4 bg-gray-900 hover:bg-gray-800 text-white"
+            className="rounded-xl px-4 bg-gray-900 hover:bg-gray-800 text-white shrink-0"
           >
-             {isBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
+            {isBusy ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Search className="w-4 h-4" />
+            )}
           </Button>
         </div>
-        
-        {/* Danh sách gợi ý */}
+
         {showSuggestions && suggestions.length > 0 && (
           <div className="absolute bottom-full left-0 right-0 mb-2 bg-white rounded-xl shadow-2xl border border-gray-100 overflow-hidden max-h-[240px] overflow-y-auto z-50">
             {suggestions.map((place) => (
-              <div 
+              <div
                 key={place.id}
                 onClick={() => handleSelectSuggestion(place)}
                 className="p-3 border-b border-gray-50 last:border-0 hover:bg-gray-50 cursor-pointer flex flex-col justify-center"

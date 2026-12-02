@@ -1,26 +1,38 @@
 "use client";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { Share2, Facebook, Twitter, Copy, Check, MessageCircle, QrCode } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
 interface ProjectShareButtonProps {
   slug: string;
   title: string;
+  /** Pass any changing query indicator (e.g., routeType) so URL stays in sync */
+  urlSyncKey?: string;
 }
 
-export default function ProjectShareButton({ slug, title }: ProjectShareButtonProps) {
+export default function ProjectShareButton({
+  slug,
+  title,
+  urlSyncKey,
+}: ProjectShareButtonProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [showQr, setShowQr] = useState(false);
   const [currentUrl, setCurrentUrl] = useState(`https://dxmdvietnam.vn/du-an/${slug}`);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  // Close menu when clicking outside
-  useEffect(() => {
-    // Luôn lấy URL hiện tại chính xác 100% khi chạy ở Client
+  const syncCurrentUrl = useCallback(() => {
     if (typeof window !== "undefined") {
       setCurrentUrl(window.location.href);
     }
+  }, []);
+
+  useEffect(() => {
+    syncCurrentUrl();
+  }, [syncCurrentUrl, slug, urlSyncKey]);
+
+  useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
         setIsOpen(false);
@@ -33,111 +45,130 @@ export default function ProjectShareButton({ slug, title }: ProjectShareButtonPr
   const shareLinks = {
     facebook: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(currentUrl)}`,
     twitter: `https://twitter.com/intent/tweet?url=${encodeURIComponent(currentUrl)}&text=${encodeURIComponent(title)}`,
-    zalo: `https://zalo.me/share?url=${encodeURIComponent(currentUrl)}`
+    zalo: `https://zalo.me/share?url=${encodeURIComponent(currentUrl)}`,
   };
 
   const handleCopy = async () => {
+    syncCurrentUrl();
+    const urlToCopy = typeof window !== "undefined" ? window.location.href : currentUrl;
     try {
-      await navigator.clipboard.writeText(currentUrl);
+      await navigator.clipboard.writeText(urlToCopy);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    } catch(e) {
+    } catch (e) {
       console.error("Copy failed", e);
     }
   };
 
   return (
-    <div 
+    <div
       ref={menuRef}
-      className="absolute top-24 right-4 sm:top-28 sm:right-6 z-[60] flex flex-col items-center gap-2"
-      onMouseEnter={() => setIsOpen(true)}
-      onMouseLeave={() => setIsOpen(false)}
+      className="absolute top-3.5 sm:top-4 right-3.5 sm:right-4 z-[60] flex flex-col items-center gap-2"
     >
-      {/* Main Trigger Button */}
-      <button 
-        onClick={() => setIsOpen(!isOpen)}
-        className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-white text-gray-800 shadow-xl border border-gray-100 flex items-center justify-center hover:bg-gray-50 hover:text-blue-600 transition-all z-10"
-        title="Chia sẻ mạng xã hội"
+      <button
+        onClick={() => {
+          syncCurrentUrl();
+          setIsOpen((prev) => !prev);
+        }}
+        className={`w-9 h-9 sm:w-11 sm:h-11 rounded-xl shadow-lg border backdrop-blur-md flex items-center justify-center transition-all z-10 ${
+          isOpen
+            ? "bg-blue-600 text-white border-blue-500"
+            : "bg-white/95 text-gray-800 border-gray-200/80 hover:bg-gray-50 hover:text-blue-600"
+        }`}
+        title="Chia sẻ dự án"
+        aria-label="Chia sẻ dự án"
       >
-        <Share2 className="w-5 h-5" />
+        <Share2 className="w-4 h-4 sm:w-5 sm:h-5" />
       </button>
 
-      {/* Expanded items */}
-      <div 
-        className={`flex flex-col gap-2.5 bg-white/50 backdrop-blur-md p-1.5 rounded-full border border-gray-100/50 shadow-lg transition-all duration-300 origin-top
-          ${isOpen 
-            ? "translate-y-0 opacity-100 pointer-events-auto" 
-            : "-translate-y-4 opacity-0 pointer-events-none absolute top-12"
-          }
-        `}
+      <div
+        className={`flex flex-col gap-2 bg-white/80 backdrop-blur-md p-1.5 rounded-full border border-gray-200/70 shadow-lg transition-all duration-200 origin-top ${
+          isOpen
+            ? "translate-y-0 opacity-100 pointer-events-auto"
+            : "-translate-y-3 opacity-0 pointer-events-none absolute top-12"
+        }`}
       >
-        <a 
-          href={shareLinks.facebook} 
-          target="_blank" 
-          rel="noopener noreferrer" 
-          className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-blue-600 text-white flex items-center justify-center shadow-md hover:scale-110 transition-transform"
+        <a
+          href={shareLinks.facebook}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="w-9 h-9 rounded-full bg-blue-600 text-white flex items-center justify-center shadow-md hover:scale-110 transition-transform"
           title="Chia sẻ lên Facebook"
         >
-           <Facebook className="w-4 h-4 sm:w-5 sm:h-5 fill-current" />
+          <Facebook className="w-4 h-4 fill-current" />
         </a>
-        
-        <a 
-          href={shareLinks.zalo} 
-          target="_blank" 
-          rel="noopener noreferrer" 
-          className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-blue-500 text-white flex items-center justify-center shadow-md hover:scale-110 transition-transform"
+
+        <a
+          href={shareLinks.zalo}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="w-9 h-9 rounded-full bg-blue-500 text-white flex items-center justify-center shadow-md hover:scale-110 transition-transform"
           title="Gửi Zalo"
         >
-           {/* Custom Text/Icon for Zalo */}
-           <MessageCircle className="w-4 h-4 sm:w-5 sm:h-5 fill-current opacity-90" />
-           <span className="sr-only">Zalo</span>
+          <MessageCircle className="w-4 h-4 fill-current opacity-90" />
+          <span className="sr-only">Zalo</span>
         </a>
 
-        <a 
-          href={shareLinks.twitter} 
-          target="_blank" 
-          rel="noopener noreferrer" 
-          className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-black text-white flex items-center justify-center shadow-md hover:scale-110 transition-transform"
-          title="Đăng Tweet"
+        <a
+          href={shareLinks.twitter}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="w-9 h-9 rounded-full bg-black text-white flex items-center justify-center shadow-md hover:scale-110 transition-transform"
+          title="Chia sẻ X / Twitter"
         >
-           <Twitter className="w-4 h-4 sm:w-5 sm:h-5 fill-current" />
+          <Twitter className="w-4 h-4 fill-current" />
         </a>
 
-        <button 
-          onClick={handleCopy} 
-          className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center shadow-md hover:scale-110 transition-transform ${copied ? 'bg-green-500 text-white' : 'bg-gray-500 text-white'}`}
-          title="Copy Link"
+        <button
+          onClick={handleCopy}
+          className={`w-9 h-9 rounded-full flex items-center justify-center shadow-md hover:scale-110 transition-transform ${
+            copied ? "bg-green-500 text-white" : "bg-gray-600 text-white"
+          }`}
+          title="Sao chép đường dẫn"
         >
-           {copied ? <Check className="w-4 h-4 sm:w-5 sm:h-5" /> : <Copy className="w-4 h-4 sm:w-5 sm:h-5" />}
+          {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
         </button>
 
-        <button 
+        <button
           onClick={() => {
+            syncCurrentUrl();
             setIsOpen(false);
             setShowQr(true);
-          }} 
-          className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center shadow-md hover:scale-110 transition-transform bg-white text-gray-900 border border-gray-200"
+          }}
+          className="w-9 h-9 rounded-full flex items-center justify-center shadow-md hover:scale-110 transition-transform bg-white text-gray-900 border border-gray-200"
           title="Chia sẻ qua Mã QR"
         >
-           <QrCode className="w-4 h-4 sm:w-5 sm:h-5" />
+          <QrCode className="w-4 h-4" />
         </button>
       </div>
 
       <Dialog open={showQr} onOpenChange={setShowQr}>
-        <DialogContent aria-describedby={undefined} className="w-[90vw] max-w-sm bg-white border-0 shadow-2xl rounded-2xl p-6 sm:p-8 flex flex-col items-center justify-center gap-4">
-          <DialogTitle className="text-xl sm:text-2xl font-bold text-center text-gray-900">Quét Mã QR</DialogTitle>
+        <DialogContent
+          aria-describedby={undefined}
+          className="w-[90vw] max-w-sm bg-white border-0 shadow-2xl rounded-2xl p-6 sm:p-8 flex flex-col items-center justify-center gap-4"
+        >
+          <DialogTitle className="text-xl sm:text-2xl font-bold text-center text-gray-900">
+            Quét Mã QR
+          </DialogTitle>
           <p className="text-gray-500 text-sm text-center leading-relaxed px-2">
-            Sử dụng camera hoặc ứng dụng Zalo để quét mã và mở dự án <span className="font-semibold text-gray-800">{title}</span> lập tức.
+            Sử dụng camera hoặc ứng dụng Zalo để quét mã và mở{" "}
+            <span className="font-semibold text-gray-800">{title}</span> lập tức.
           </p>
-          <div className="p-4 bg-white rounded-2xl shadow-inner border border-gray-100 flex items-center justify-center mt-2">
+          <div className="p-4 bg-white rounded-2xl shadow-inner border border-gray-100 flex items-center justify-center mt-1">
             {currentUrl && (
-              <img 
-                src={`https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(currentUrl)}&margin=10`} 
-                alt={`QR Code ${title}`} 
-                className="w-[200px] h-[200px] object-contain"
+              <QRCodeSVG
+                value={currentUrl}
+                size={200}
+                level="M"
+                includeMargin
+                bgColor="#ffffff"
+                fgColor="#0f172a"
               />
             )}
           </div>
+          <p className="text-[11px] text-gray-400 truncate max-w-full px-2">
+            {currentUrl}
+          </p>
         </DialogContent>
       </Dialog>
     </div>
