@@ -1,0 +1,18 @@
+{
+  "name": "@dxmd/config",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./headers": {
+      "types": "./headers.d.mts",
+      "default": "./headers.mjs"
+    },
+    "./zones": {
+      "types": "./zones.d.mts",
+      "default": "./zones.mjs"
+    },
+    "./tsconfig/base.json": "./tsconfig/base.json",
+    "./tsconfig/nextjs.json": "./tsconfig/nextjs.json"
+  }
+}

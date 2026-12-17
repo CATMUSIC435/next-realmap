@@ -1,0 +1,23 @@
+{
+  "name": "@dxmd/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./utils": "./src/utils.ts",
+    "./smart-search": "./src/smartSearch.ts",
+    "./types/project": "./src/types/project.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "clsx": "^2.1.1",
+    "tailwind-merge": "^3.4.0"
+  },
+  "devDependencies": {
+    "@dxmd/config": "*",
+    "typescript": "^5"
+  }
+}

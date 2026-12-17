@@ -1,0 +1,27 @@
+{
+  "name": "@dxmd/wp-client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./wp-fetch": "./src/wpFetch.ts",
+    "./projects": "./src/projects.ts",
+    "./news": "./src/news.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@dxmd/shared": "*"
+  },
+  "peerDependencies": {
+    "next": ">=15",
+    "react": ">=19"
+  },
+  "devDependencies": {
+    "@dxmd/config": "*",
+    "@types/node": "^20",
+    "typescript": "^5"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "@dxmd/seo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@dxmd/shared": "*",
+    "@dxmd/wp-client": "*"
+  },
+  "devDependencies": {
+    "@dxmd/config": "*",
+    "typescript": "^5"
+  }
+}

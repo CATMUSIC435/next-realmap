@@ -1,0 +1,36 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "ui": "tui",
+  "globalEnv": [
+    "NODE_ENV",
+    "NODE_OPTIONS",
+    "NEXT_PUBLIC_SITE_URL",
+    "NEXT_PUBLIC_MAPBOX_TOKEN",
+    "NEXT_PUBLIC_PROJECT_URL",
+    "NEXT_PUBLIC_EXTERNAL_ZONES",
+    "NEWS_ZONE_URL",
+    "CAMPAIGNS_ZONE_URL",
+    "ADMIN_ZONE_URL",
+    "POSTGRES_URL",
+    "WP_USERNAME",
+    "WP_APP_PASSWORD",
+    "WP_REST_URL"
+  ],
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", ".env*"],
+      "outputs": [".next/**", "!.next/cache/**", "dist/**"]
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true
+    },
+    "lint": {
+      "dependsOn": ["^lint"]
+    },
+    "typecheck": {
+      "dependsOn": ["^typecheck"]
+    }
+  }
+}
