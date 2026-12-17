@@ -100,7 +100,7 @@ export async function saveInvitationTemplate(data: {
     
     revalidatePath(`/invitations/${data.slug}`);
     revalidatePath('/invitations');
-    revalidatePath('/admin/invitation-templates');
+    revalidatePath('/dashboard/invitation-templates');
     return { success: true };
   } catch (error) {
     console.error('Failed to save template', error);

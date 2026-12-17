@@ -1,8 +1,14 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Button } from "@dxmd/ui/button";
 import { Input } from "@dxmd/ui/input";
 import { Loader2, Search, X, AlertCircle, Plane, Building2, Landmark } from "lucide-react";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import {
+  fetchMapboxGeocode,
+  useMapboxGeocode,
+  type MapboxFeature,
+} from "@/hooks/useApiQueries";
 
 interface LocationInputProps {
   show: boolean;
@@ -26,36 +32,15 @@ export default function LocationInput({
   error: parentError,
 }: LocationInputProps) {
   const [address, setAddress] = useState("");
-  const [suggestions, setSuggestions] = useState<any[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [localError, setLocalError] = useState("");
   const [isSearching, setIsSearching] = useState(false);
 
-  useEffect(() => {
-    if (!address.trim() || address.length < 3) {
-      setSuggestions([]);
-      return;
-    }
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      try {
-        const query = await fetch(
-          `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(address)}.json?access_token=${process.env.NEXT_PUBLIC_MAPBOX_TOKEN}&autocomplete=true&limit=5&country=VN`,
-          { signal: controller.signal }
-        );
-        const json = await query.json();
-        if (json.features) setSuggestions(json.features);
-      } catch (err: any) {
-        if (err?.name !== "AbortError") {
-          console.error("Autocomplete failed:", err);
-        }
-      }
-    }, 350);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [address]);
+  const debouncedAddress = useDebouncedValue(address, 350);
+  const { data: suggestions = [] } = useMapboxGeocode(
+    debouncedAddress,
+    show && showSuggestions
+  );
 
   const handleSearchClick = async () => {
     if (!address.trim()) return;
@@ -63,12 +48,9 @@ export default function LocationInput({
     setShowSuggestions(false);
     setIsSearching(true);
     try {
-      const res = await fetch(
-        `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(address)}.json?access_token=${process.env.NEXT_PUBLIC_MAPBOX_TOKEN}&limit=1&country=VN`
-      );
-      const data = await res.json();
-      if (data.features && data.features.length > 0) {
-        const [lng, lat] = data.features[0].center;
+      const features = await fetchMapboxGeocode(address, { limit: 1 });
+      if (features.length > 0) {
+        const [lng, lat] = features[0].center;
         onLocationSelected(lng, lat);
       } else {
         setLocalError("Không tìm thấy địa điểm phù hợp.");
@@ -80,10 +62,9 @@ export default function LocationInput({
     }
   };
 
-  const handleSelectSuggestion = (place: any) => {
+  const handleSelectSuggestion = (place: MapboxFeature) => {
     setAddress(place.place_name);
     setShowSuggestions(false);
-    setSuggestions([]);
     setLocalError("");
     const [lng, lat] = place.center;
     onLocationSelected(lng, lat);

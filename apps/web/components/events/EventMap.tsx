@@ -26,7 +26,9 @@ export default function EventMap({ project, event, lat, lng }: EventMapProps) {
   const [mapStyle, setMapStyle] = useState<"streets" | "satellite">("streets");
   const [is3D, setIs3D] = useState(true);
   const is3DRef = useRef(true);
-  is3DRef.current = is3D;
+  useEffect(() => {
+    is3DRef.current = is3D;
+  }, [is3D]);
 
   const getTargetCoords = useCallback(() => ({ tLat: lat, tLng: lng }), [lat, lng]);
 

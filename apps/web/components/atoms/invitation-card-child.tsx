@@ -81,7 +81,7 @@ export default function InvitationCardChild({ dataForm }: InvitationCardChildPro
                 </div>
             </div>
             <h2 className="text-xl font-bold">{dataForm.name}</h2>
-            <p className="text-lg text-gray-700">You're invited to</p>
+            <p className="text-lg text-gray-700">You&apos;re invited to</p>
             <h3 className="text-2xl font-semibold text-purple-600">{dataForm.event}</h3>
             <p className="text-sm text-gray-500 mt-4">Save the date!</p>
         </div>

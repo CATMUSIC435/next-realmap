@@ -1,58 +1,49 @@
 import { NextRequest, NextResponse } from "next/server";
-
-const ALLOWED_DOWNLOAD_HOSTS = new Set([
-  "dxmdvietnam.vn",
-  "www.dxmdvietnam.vn",
-  "marketing.dxmdvietnam.vn",
-  "res.cloudinary.com",
-  "dxmd.vn",
-]);
+import { wpFetchBuffer } from "@dxmd/wp-client/wp-fetch";
+import { isWordPressHost, parseAllowedMediaUrl } from "@/lib/api-utils";
 
 export async function GET(request: NextRequest) {
-  const rawUrl = request.nextUrl.searchParams.get("url");
+  const parsed = parseAllowedMediaUrl(request.nextUrl.searchParams.get("url"), {
+    extraHosts: ["res.cloudinary.com", "dxmd.vn"],
+    maxLength: 2048,
+  });
+  if ("error" in parsed) {
+    return new NextResponse(parsed.error, { status: parsed.status });
+  }
+
   const rawName = request.nextUrl.searchParams.get("name") || "image.jpg";
-
-  if (!rawUrl || rawUrl.length > 2048) {
-    return new NextResponse("Missing or invalid URL", { status: 400 });
-  }
-
-  let parsed: URL;
-  try {
-    parsed = new URL(rawUrl);
-  } catch {
-    return new NextResponse("Invalid URL", { status: 400 });
-  }
-
-  if (
-    (parsed.protocol !== "https:" && parsed.protocol !== "http:") ||
-    !ALLOWED_DOWNLOAD_HOSTS.has(parsed.hostname.toLowerCase())
-  ) {
-    return new NextResponse("Disallowed download host", { status: 403 });
-  }
-
-  // Strip path/header injection characters from filename
   const safeFilename =
     rawName.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120) || "image.jpg";
 
   try {
-    const response = await fetch(parsed.toString(), {
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!response.ok) {
-      throw new Error(`Failed to fetch image: ${response.statusText}`);
+    let bytes: Uint8Array;
+    let contentType = "application/octet-stream";
+
+    if (isWordPressHost(parsed.url.hostname)) {
+      const result = await wpFetchBuffer(parsed.httpsUrl, 12_000);
+      bytes = new Uint8Array(result.buffer);
+      contentType = result.contentType || contentType;
+    } else {
+      const response = await fetch(parsed.httpsUrl, {
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!response.ok) {
+        throw new Error(`Failed to fetch image: ${response.status} ${response.statusText}`);
+      }
+      bytes = new Uint8Array(await response.arrayBuffer());
+      contentType = response.headers.get("Content-Type") || contentType;
     }
 
-    const buffer = await response.arrayBuffer();
-
-    return new NextResponse(buffer, {
+    return new NextResponse(new Uint8Array(bytes), {
       headers: {
-        "Content-Type": response.headers.get("Content-Type") || "application/octet-stream",
+        "Content-Type": contentType,
         "Content-Disposition": `attachment; filename="${safeFilename}"`,
+        "Cache-Control": "private, max-age=3600",
         "X-Content-Type-Options": "nosniff",
       },
     });
   } catch (error) {
     console.error("Download error:", error);
-    return new NextResponse("Internal Server Error", { status: 500 });
+    return new NextResponse("Internal Server Error", { status: 502 });
   }
 }

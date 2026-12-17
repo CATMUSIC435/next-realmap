@@ -5,7 +5,7 @@ import html2canvas from 'html2canvas';
 import InvitationForm from './invitation-form';
 import { InvitationFormData } from '@/lib/store/useInvitationStore';
 import LoadingModal from './loading-modal';
-import { TransformComponent, TransformWrapper, useControls } from 'react-zoom-pan-pinch';
+import { TransformComponent, TransformWrapper, useControls, type ReactZoomPanPinchRef } from 'react-zoom-pan-pinch';
 import { UploadCloud, ZoomIn, ZoomOut, RefreshCw } from 'lucide-react';
 import { saveInvitation } from '@/app/actions';
 import { useInvitationStore } from '@/lib/store/useInvitationStore';
@@ -37,7 +37,7 @@ export default function InvitationCard() {
   const [imageStyle, setImageStyle] = useState<React.CSSProperties>({ width: '100%', height: '100%', objectFit: 'cover' });
   const { dataForm, setDataForm, avatarUrl, setAvatarUrl, isPending, setIsPending, isAllow, setIsAllow } = useInvitationStore();
   const cardRef = useRef<HTMLDivElement>(null);
-  const transformRef = useRef<any>(null);
+  const transformRef = useRef<ReactZoomPanPinchRef | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {

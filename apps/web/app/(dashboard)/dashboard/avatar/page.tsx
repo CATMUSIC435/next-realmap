@@ -18,7 +18,7 @@ export default function AvatarAdminPage() {
   return (
     <section className="flex-1 flex flex-col gap-4">
       <div className="w-full max-w-6xl mx-auto">
-        <h2 className="hidden text-[#c19d68] text-xl font-bold tracking-wider uppercase mb-4 font-avo-bold">
+        <h2 className="hidden text-[#c19d68] text-xl font-bold tracking-wider uppercase mb-4">
           Quản lý Mẫu Avatar
         </h2>
         <Suspense fallback={

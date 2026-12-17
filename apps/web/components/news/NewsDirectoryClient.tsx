@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import {
   Search,
   X,
@@ -18,9 +18,12 @@ import {
   CheckCircle2,
   Flame,
 } from "lucide-react";
-import { getOptimizedThumbUrl } from "@dxmd/shared/utils";
+import { DEFAULT_PROJECT_IMAGE, formatDateVi, getOptimizedThumbUrl } from "@dxmd/shared/utils";
+import { FallbackImage } from "@dxmd/ui/fallback-image";
 import type { NewsCategory, NewsListItem, NewsPageResult } from "@dxmd/wp-client/news";
 import type { ProjectListItem } from "@dxmd/shared/types/project";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { useNewsInfiniteFeed } from "@/hooks/useApiQueries";
 
 interface NewsDirectoryClientProps {
   initialPage: NewsPageResult;
@@ -40,20 +43,6 @@ const SEARCH_HINTS = [
 
 const QUICK_TAGS = ["Fenica", "Metro số 1", "Căn hộ TOD", "Diamond Boulevard", "Lãi suất"];
 
-function formatDateVi(iso: string): string {
-  try {
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return "";
-    return new Intl.DateTimeFormat("vi-VN", {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-    }).format(d);
-  } catch {
-    return "";
-  }
-}
-
 export default function NewsDirectoryClient({
   initialPage,
   categories,
@@ -63,37 +52,28 @@ export default function NewsDirectoryClient({
 }: NewsDirectoryClientProps) {
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCategorySlug || "all");
   const [searchInput, setSearchInput] = useState<string>(initialQuery || "");
-  const [debouncedQuery, setDebouncedQuery] = useState<string>(initialQuery || "");
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [hintIndex, setHintIndex] = useState(0);
 
-  // Feed state supporting server pagination + infinite scroll
-  const [posts, setPosts] = useState<NewsListItem[]>(initialPage.posts);
-  const [page, setPage] = useState<number>(initialPage.page);
-  const [total, setTotal] = useState<number>(initialPage.total);
-  const [hasMore, setHasMore] = useState<boolean>(initialPage.hasMore);
-  const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
-  const [isFiltering, setIsFiltering] = useState<boolean>(false);
+  const debouncedQuery = useDebouncedValue(searchInput.trim(), 280);
 
   // Always preserve initial hero + spotlight stories from page 1 unfiltered
   const heroPost = initialPage.posts[0] || null;
   const topSpotlight = initialPage.posts.slice(1, 4);
 
   const sentinelRef = useRef<HTMLDivElement | null>(null);
-  const isFirstFilterMount = useRef(true);
-  const activeFetchId = useRef(0);
 
   // Hydrate optional ?chuyen-muc= & ?q= URL params on client so /tin-tuc stays fast ISR static
   useEffect(() => {
-    if (typeof window === "undefined") return;
     const sp = new URLSearchParams(window.location.search);
     const cat = sp.get("chuyen-muc");
     const q = sp.get("q");
-    if (cat && cat !== "all") setSelectedCategory(cat);
-    if (q) {
-      setSearchInput(q);
-      setDebouncedQuery(q.trim());
-    }
+    if ((!cat || cat === "all") && !q) return;
+    const rafId = window.requestAnimationFrame(() => {
+      if (cat && cat !== "all") setSelectedCategory(cat);
+      if (q) setSearchInput(q);
+    });
+    return () => window.cancelAnimationFrame(rafId);
   }, []);
 
   // Animated rotating placeholder hint
@@ -105,14 +85,6 @@ export default function NewsDirectoryClient({
     return () => clearInterval(timer);
   }, [searchInput, isSearchFocused]);
 
-  // Debounce search query for smooth live server search
-  useEffect(() => {
-    const t = setTimeout(() => {
-      setDebouncedQuery(searchInput.trim());
-    }, 280);
-    return () => clearTimeout(t);
-  }, [searchInput]);
-
   const activeCategoryObj = useMemo(
     () => categories.find((c) => c.slug === selectedCategory),
     [categories, selectedCategory]
@@ -120,85 +92,42 @@ export default function NewsDirectoryClient({
 
   const isDefaultUnfiltered = selectedCategory === "all" && !debouncedQuery;
 
-  const fetchBatch = useCallback(
-    async (targetPage: number, mode: "replace" | "append") => {
-      const fetchId = ++activeFetchId.current;
-      if (mode === "replace") {
-        setIsFiltering(true);
-      } else {
-        setIsLoadingMore(true);
-      }
+  const {
+    data: feedData,
+    hasNextPage,
+    isPending,
+    isFetching,
+    isFetchingNextPage,
+    fetchNextPage,
+  } = useNewsInfiniteFeed({
+    categoryId: activeCategoryObj?.id,
+    query: debouncedQuery,
+    initialPage,
+    isDefaultUnfiltered,
+    perPage: 15,
+  });
 
-      try {
-        const params = new URLSearchParams({
-          page: String(targetPage),
-          per_page: "15",
-        });
-        if (activeCategoryObj?.id) {
-          params.set("category_id", String(activeCategoryObj.id));
-        }
-        if (debouncedQuery) {
-          params.set("q", debouncedQuery);
-        }
-
-        const res = await fetch(`/api/news?${params.toString()}`);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = (await res.json()) as NewsPageResult;
-
-        if (fetchId !== activeFetchId.current) return;
-
-        setPage(data.page);
-        setTotal(data.total);
-        setHasMore(data.hasMore);
-
-        if (mode === "replace") {
-          setPosts(data.posts);
-        } else {
-          setPosts((prev) => {
-            const seen = new Set(prev.map((p) => p.id));
-            const next = data.posts.filter((p) => !seen.has(p.id));
-            return [...prev, ...next];
-          });
-        }
-      } catch (err) {
-        console.error("Load news error:", err);
-        if (fetchId === activeFetchId.current) {
-          setHasMore(false);
-        }
-      } finally {
-        if (fetchId === activeFetchId.current) {
-          setIsFiltering(false);
-          setIsLoadingMore(false);
+  const posts: NewsListItem[] = useMemo(() => {
+    const pages = feedData?.pages ?? (isDefaultUnfiltered ? [initialPage] : []);
+    const seen = new Set<number>();
+    const merged: NewsListItem[] = [];
+    for (const p of pages) {
+      for (const item of p.posts) {
+        if (!seen.has(item.id)) {
+          seen.add(item.id);
+          merged.push(item);
         }
       }
-    },
-    [activeCategoryObj?.id, debouncedQuery]
-  );
-
-  // Trigger filtered fetch whenever category or debounced query changes
-  useEffect(() => {
-    if (isFirstFilterMount.current) {
-      isFirstFilterMount.current = false;
-      // If user arrived directly with URL ?chuyen-muc= or ?q=, load immediately
-      if (selectedCategory !== "all" || debouncedQuery) {
-        fetchBatch(1, "replace");
-      }
-      return;
     }
+    return merged;
+  }, [feedData?.pages, isDefaultUnfiltered, initialPage]);
 
-    if (selectedCategory === "all" && !debouncedQuery) {
-      activeFetchId.current += 1;
-      setPosts(initialPage.posts);
-      setPage(initialPage.page);
-      setTotal(initialPage.total);
-      setHasMore(initialPage.hasMore);
-      setIsFiltering(false);
-      setIsLoadingMore(false);
-      return;
-    }
-
-    fetchBatch(1, "replace");
-  }, [selectedCategory, debouncedQuery, fetchBatch, initialPage]);
+  const total =
+    feedData?.pages[feedData.pages.length - 1]?.total ??
+    (isDefaultUnfiltered ? initialPage.total : 0);
+  const hasMore = Boolean(hasNextPage);
+  const isLoadingMore = isFetchingNextPage;
+  const isFiltering = isPending || (isFetching && !isFetchingNextPage && !isDefaultUnfiltered);
 
   // Automatic Infinite Scroll via IntersectionObserver
   useEffect(() => {
@@ -208,7 +137,7 @@ export default function NewsDirectoryClient({
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting && hasMore && !isLoadingMore && !isFiltering) {
-          fetchBatch(page + 1, "append");
+          void fetchNextPage();
         }
       },
       { rootMargin: "420px 0px" }
@@ -216,7 +145,7 @@ export default function NewsDirectoryClient({
 
     observer.observe(node);
     return () => observer.disconnect();
-  }, [hasMore, isLoadingMore, isFiltering, page, fetchBatch]);
+  }, [hasMore, isLoadingMore, isFiltering, fetchNextPage]);
 
   // In default unfiltered view, skip the 4 hero/spotlight stories already shown above
   const gridPosts = useMemo(
@@ -225,7 +154,8 @@ export default function NewsDirectoryClient({
   );
 
   return (
-    <div className="max-w-[1560px] mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-8 space-y-8">
+    <MotionConfig reducedMotion="user">
+    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-8 space-y-8">
       {/* Wide Editorial Banner */}
       <section className="rounded-3xl bg-gradient-to-br from-slate-900 via-[#0e1e2e] to-slate-900 text-white px-6 sm:px-10 py-7 sm:py-9 relative overflow-hidden shadow-xl">
         <div className="absolute -right-20 -top-24 w-96 h-96 rounded-full bg-blue-500/20 blur-3xl pointer-events-none" />
@@ -271,8 +201,14 @@ export default function NewsDirectoryClient({
             className="lg:col-span-7 xl:col-span-8 group relative rounded-3xl overflow-hidden bg-slate-900 border border-slate-200 shadow-lg flex flex-col justify-end min-h-[380px] sm:min-h-[470px]"
           >
             {heroPost.image && (
-              <img
-                src={getOptimizedThumbUrl(heroPost.image, 1200, 82)}
+              <FallbackImage
+                src={getOptimizedThumbUrl(heroPost.image, 960, 78)}
+                fallbackSrcs={[
+                  heroPost.image.startsWith("http")
+                    ? heroPost.image.replace(/^http:\/\//i, "https://")
+                    : null,
+                  DEFAULT_PROJECT_IMAGE,
+                ]}
                 alt={heroPost.title}
                 fetchPriority="high"
                 decoding="async"
@@ -332,8 +268,14 @@ export default function NewsDirectoryClient({
                 >
                   <div className="w-28 sm:w-36 aspect-[4/3] rounded-xl overflow-hidden bg-slate-100 shrink-0">
                     {post.image ? (
-                      <img
-                        src={getOptimizedThumbUrl(post.image, 360, 78)}
+                      <FallbackImage
+                        src={getOptimizedThumbUrl(post.image, 360, 76)}
+                        fallbackSrcs={[
+                          post.image.startsWith("http")
+                            ? post.image.replace(/^http:\/\//i, "https://")
+                            : null,
+                          DEFAULT_PROJECT_IMAGE,
+                        ]}
                         alt={post.title}
                         loading="eager"
                         decoding="async"
@@ -590,8 +532,14 @@ export default function NewsDirectoryClient({
                       className="relative aspect-[16/10] w-full overflow-hidden bg-slate-100 block"
                     >
                       {post.image ? (
-                        <img
-                          src={getOptimizedThumbUrl(post.image, 600, 76)}
+                        <FallbackImage
+                          src={getOptimizedThumbUrl(post.image, 600, 75)}
+                          fallbackSrcs={[
+                            post.image.startsWith("http")
+                              ? post.image.replace(/^http:\/\//i, "https://")
+                              : null,
+                            DEFAULT_PROJECT_IMAGE,
+                          ]}
                           alt={post.title}
                           loading="lazy"
                           decoding="async"
@@ -700,8 +648,14 @@ export default function NewsDirectoryClient({
                   className="group flex items-center gap-3 p-2 rounded-2xl hover:bg-slate-50 border border-transparent hover:border-slate-200 transition-all"
                 >
                   <div className="w-16 h-12 rounded-xl overflow-hidden bg-slate-100 shrink-0">
-                    <img
-                      src={getOptimizedThumbUrl(project.image, 160, 74)}
+                    <FallbackImage
+                      src={getOptimizedThumbUrl(project.image, 160, 72)}
+                      fallbackSrcs={[
+                        project.image?.startsWith("http")
+                          ? project.image.replace(/^http:\/\//i, "https://")
+                          : null,
+                        DEFAULT_PROJECT_IMAGE,
+                      ]}
                       alt={project.title}
                       loading="lazy"
                       decoding="async"
@@ -745,5 +699,6 @@ export default function NewsDirectoryClient({
         </aside>
       </div>
     </div>
+    </MotionConfig>
   );
 }

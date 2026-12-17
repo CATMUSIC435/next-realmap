@@ -1,28 +1,18 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Share2, Facebook, Link2, Check, QrCode, X, Download } from 'lucide-react';
-
 import { QRCodeCanvas } from 'qrcode.react';
+import { useCurrentUrl } from '@/hooks/useCurrentUrl';
+import { useCopyToClipboard } from '@/hooks/useCopyToClipboard';
 
 export default function ShareFooter() {
   const [showQR, setShowQR] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [url, setUrl] = useState('');
+  const url = useCurrentUrl();
+  const { copied, copy } = useCopyToClipboard(2000);
 
-  useEffect(() => {
-    setUrl(window.location.href);
-  }, []);
-
-  const handleCopyLink = async () => {
-    if (!url) return;
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Ignore clipboard failure
-    }
+  const handleCopyLink = () => {
+    void copy(url);
   };
 
   const handleDownloadQR = () => {

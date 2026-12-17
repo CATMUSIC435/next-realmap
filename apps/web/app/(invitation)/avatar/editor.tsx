@@ -186,9 +186,12 @@ export default function AvatarMergeEditor({
 
   // Load initial frame immediately on mount
   useEffect(() => {
-    if (initialTemplate?.image) {
-      activateFrameUrl(initialTemplate.image);
-    }
+    const url = initialTemplate?.image;
+    if (!url) return;
+    const rafId = window.requestAnimationFrame(() => {
+      activateFrameUrl(url);
+    });
+    return () => window.cancelAnimationFrame(rafId);
   }, [initialTemplate?.image, activateFrameUrl]);
 
   // Quietly preload sibling frames in idle time so frame switching is 0ms instant
@@ -207,16 +210,21 @@ export default function AvatarMergeEditor({
     return () => window.clearTimeout(timer);
   }, [allTemplates]);
 
+  // Sync document.title & URL when switching templates in-place
+  useEffect(() => {
+    if (templateInfo.title) {
+      document.title = `Tạo Avatar - ${templateInfo.title} | DXMD Vietnam`;
+    }
+    if (activeSlug && window.location.pathname !== `/avatar/${activeSlug}`) {
+      window.history.replaceState(null, "", `/avatar/${activeSlug}`);
+    }
+  }, [activeSlug, templateInfo.title]);
+
   // Switch campaign frame in-place while keeping user's uploaded photo!
   const handleSwitchTemplate = (tpl: SiblingTemplate) => {
     if (tpl.slug === activeSlug) return;
     setActiveSlug(tpl.slug);
     setTemplateInfo({ title: tpl.title, content: tpl.content });
-
-    if (typeof window !== "undefined") {
-      window.history.replaceState(null, "", `/avatar/${tpl.slug}`);
-      document.title = `Tạo Avatar - ${tpl.title} | DXMD Vietnam`;
-    }
 
     if (tpl.image_url) {
       activateFrameUrl(tpl.image_url);
@@ -443,7 +451,7 @@ export default function AvatarMergeEditor({
               <span>Tất cả khung</span>
             </Link>
             <div className="min-w-0">
-              <h1 className="text-sm sm:text-lg font-bold text-white uppercase font-avo-bold truncate">
+              <h1 className="text-sm sm:text-lg font-extrabold text-white uppercase tracking-tight truncate">
                 {templateInfo.title || "Tạo Avatar Chiến Dịch"}
               </h1>
               {templateInfo.content && (

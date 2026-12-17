@@ -17,7 +17,7 @@ interface TemplateState {
   openModal: (template?: InvitationTemplate) => void;
   closeModal: () => void;
   setLoading: (loading: boolean) => void;
-  handleChange: (key: keyof InvitationTemplate | 'bg_file', value: any) => void;
+  handleChange: (key: keyof EditingTemplate, value: EditingTemplate[keyof EditingTemplate]) => void;
   setBgPreview: (preview: string | null) => void;
   setDraggingElement: (type: 'text' | 'avatar' | null) => void;
 

@@ -1,18 +1,13 @@
 import type { Metadata } from "next";
-import { Be_Vietnam_Pro, Geist_Mono } from "next/font/google";
+import { Be_Vietnam_Pro } from "next/font/google";
 import { SITE_URL } from "@dxmd/shared/utils";
+import QueryProvider from "@/components/providers/QueryProvider";
 import "./globals.css";
 
 const beVietnamPro = Be_Vietnam_Pro({
   variable: "--font-geist-sans",
   subsets: ["latin", "vietnamese"],
   weight: ["400", "500", "600", "700", "800"],
-  display: "swap",
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
   display: "swap",
 });
 
@@ -80,10 +75,10 @@ export default function RootLayout({
         <link rel="alternate" type="text/plain" href="/llms.txt" title="DXMD RealMap AI Knowledge Index" />
       </head>
       <body
-        className={`${beVietnamPro.variable} ${geistMono.variable} font-sans antialiased`}
+        className={`${beVietnamPro.variable} font-sans antialiased`}
         suppressHydrationWarning
       >
-        {children}
+        <QueryProvider>{children}</QueryProvider>
       </body>
     </html>
   );

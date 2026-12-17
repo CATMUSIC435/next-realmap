@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
-import { PanelLeftOpen, Layers, Box, Compass, MapPin } from "lucide-react";
+import { PanelLeftOpen, Layers, Box, Compass, MapPin, Loader2 } from "lucide-react";
 import { getMapPreviewUrl } from "@dxmd/shared/utils";
 import type { ProjectListItem } from "@dxmd/shared/types/project";
 
@@ -13,7 +13,14 @@ export interface MapBoxProps {
 
 const MapBoxInteractive = dynamic<MapBoxProps>(() => import("./MapBox"), {
   ssr: false,
-  loading: () => null,
+  loading: () => (
+    <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-20 pointer-events-none">
+      <div className="bg-gray-900/90 text-white px-4 py-2 rounded-full shadow-2xl border border-white/15 flex items-center gap-2 text-xs sm:text-sm font-semibold whitespace-nowrap">
+        <Loader2 className="w-4 h-4 text-blue-400 animate-spin shrink-0" />
+        <span>Đang tải bản đồ 3D...</span>
+      </div>
+    </div>
+  ),
 });
 
 export default function MapBoxDynamic({ lat, lng, initialProjects }: MapBoxProps) {
@@ -42,19 +49,21 @@ export default function MapBoxDynamic({ lat, lng, initialProjects }: MapBoxProps
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-slate-100">
-      {/* Instant lightweight WebP static map preview for sub-1.5s LCP & 0 CLS */}
+      {/* Keep static preview underneath while Mapbox GL chunk loads to eliminate white flash */}
+      <img
+        src={previewUrl}
+        alt="Bản đồ dự án bất động sản tương tác 3D DXMD RealMap"
+        fetchPriority="high"
+        decoding="async"
+        className="absolute inset-0 w-full h-full object-cover select-none pointer-events-none"
+      />
+
+      {/* Interactive preview shell matching live MapBox layout for sub-1.5s LCP & 0 CLS */}
       {!isInteractive && (
         <div
           onClick={() => setIsInteractive(true)}
-          className="relative h-full w-full cursor-pointer select-none"
+          className="relative z-10 h-full w-full cursor-pointer select-none"
         >
-          <img
-            src={previewUrl}
-            alt="Bản đồ dự án bất động sản tương tác 3D DXMD RealMap"
-            fetchPriority="high"
-            decoding="async"
-            className="w-full h-full object-cover"
-          />
 
           {/* Top-left Project Directory Pill matching interactive state */}
           <div className="absolute top-4 left-4 z-10">
@@ -113,7 +122,9 @@ export default function MapBoxDynamic({ lat, lng, initialProjects }: MapBoxProps
       )}
 
       {isInteractive && (
-        <MapBoxInteractive lat={lat} lng={lng} initialProjects={initialProjects} />
+        <div className="absolute inset-0 z-10">
+          <MapBoxInteractive lat={lat} lng={lng} initialProjects={initialProjects} />
+        </div>
       )}
     </div>
   );

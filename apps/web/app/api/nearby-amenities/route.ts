@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { haversineDistanceKm } from "@dxmd/shared/utils";
+import { TtlLruCache, clampInt, parseCoordinates } from "@/lib/api-utils";
 
 export type AmenityCategoryId =
   | "school"
@@ -145,48 +146,46 @@ async function fetchCategoryFromSearchBox(
   return withinRadius.length > 0 ? withinRadius : all.slice(0, 4);
 }
 
+const amenitiesServerCache = new TtlLruCache<NearbyAmenityItem[]>(128, 15 * 60 * 1000);
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const lat = parseFloat(searchParams.get("lat") || "");
-  const lng = parseFloat(searchParams.get("lng") || "");
-  const radiusParam = parseInt(searchParams.get("radius") || "3000", 10);
-  const categoryParam = searchParams.get("category") as AmenityCategoryId | null;
-
-  if (
-    Number.isNaN(lat) ||
-    Number.isNaN(lng) ||
-    lat < -90 ||
-    lat > 90 ||
-    lng < -180 ||
-    lng > 180
-  ) {
+  const coords = parseCoordinates(searchParams.get("lat"), searchParams.get("lng"));
+  if (!coords) {
     return NextResponse.json({ error: "Tọa độ không hợp lệ" }, { status: 400 });
   }
 
-  const radius = Math.min(Math.max(Number.isNaN(radiusParam) ? 3000 : radiusParam, 500), 6000);
+  const radius = clampInt(searchParams.get("radius"), 3000, 500, 6000);
+  const categoryParam = searchParams.get("category") as AmenityCategoryId | null;
   const validCategory =
     categoryParam && categoryParam in CATEGORY_META ? categoryParam : undefined;
 
-  const categoriesToFetch: AmenityCategoryId[] = validCategory
-    ? [validCategory]
-    : ["school", "hospital", "mall", "park", "bank", "cafe"];
+  const cacheKey = `${coords.lat.toFixed(4)},${coords.lng.toFixed(4)}|${radius}|${validCategory ?? "all"}`;
+  const items = await amenitiesServerCache.getOrCompute(
+    cacheKey,
+    async () => {
+      const categoriesToFetch: AmenityCategoryId[] = validCategory
+        ? [validCategory]
+        : ["school", "hospital", "mall", "park", "bank", "cafe"];
+      const limitPerQuery = validCategory ? 10 : 5;
 
-  const limitPerQuery = validCategory ? 10 : 5;
+      const settled = await Promise.allSettled(
+        categoriesToFetch.map((cat) =>
+          fetchCategoryFromSearchBox(cat, coords.lat, coords.lng, radius, limitPerQuery)
+        )
+      );
 
-  const settled = await Promise.allSettled(
-    categoriesToFetch.map((cat) =>
-      fetchCategoryFromSearchBox(cat, lat, lng, radius, limitPerQuery)
-    )
+      const collected: NearbyAmenityItem[] = [];
+      for (const res of settled) {
+        if (res.status === "fulfilled") {
+          collected.push(...(validCategory ? res.value.slice(0, 12) : res.value.slice(0, 6)));
+        }
+      }
+      collected.sort((a, b) => a.distanceKm - b.distanceKm);
+      return collected;
+    },
+    (list) => list.length > 0
   );
-
-  let items: NearbyAmenityItem[] = [];
-  for (const res of settled) {
-    if (res.status === "fulfilled") {
-      items.push(...(validCategory ? res.value.slice(0, 12) : res.value.slice(0, 6)));
-    }
-  }
-
-  items.sort((a, b) => a.distanceKm - b.distanceKm);
 
   return NextResponse.json(
     { items, source: "mapbox-searchbox", radius },

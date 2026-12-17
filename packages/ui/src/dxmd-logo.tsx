@@ -3,7 +3,7 @@ import { cn } from "@dxmd/shared/utils";
 export interface DxmdLogoProps {
   /** "horizontal": full lockup; "mark": triangle icon only; "responsive": mark on mobile, horizontal on sm+ */
   variant?: "horizontal" | "mark" | "responsive";
-  /** Wrap inside a crisp white rounded pill for dark navy headers/sidebars */
+  /** Use transparent white-text logo variant directly on dark backgrounds (no white pill/box) */
   onDark?: boolean;
   className?: string;
   imgClassName?: string;
@@ -17,24 +17,16 @@ export function DxmdLogo({
   imgClassName,
   alt = "DXMD Vietnam — DatXanh Services",
 }: DxmdLogoProps) {
-  const pillClass = onDark
-    ? "bg-white/95 rounded-xl px-2.5 py-1.5 shadow-sm"
-    : "";
+  const horizontalSrc = onDark ? "/logo-horizol-white.png" : "/logo-horizol.png";
 
   if (variant === "mark") {
     return (
-      <span
-        className={cn(
-          "inline-flex items-center justify-center shrink-0",
-          onDark && "w-9 h-9 rounded-lg bg-white p-1.5 shadow-sm",
-          className
-        )}
-      >
+      <span className={cn("inline-flex items-center justify-center shrink-0 w-8 h-8", className)}>
         <img
           src="/dxmd-mark.png"
           alt={alt}
-          width={26}
-          height={26}
+          width={28}
+          height={28}
           className={cn("w-full h-full object-contain", imgClassName)}
         />
       </span>
@@ -44,37 +36,28 @@ export function DxmdLogo({
   if (variant === "responsive") {
     return (
       <span className={cn("inline-flex items-center shrink-0", className)}>
-        <span
-          className={cn(
-            "sm:hidden w-8 h-8 rounded-lg flex items-center justify-center p-1",
-            onDark && "bg-white border border-white/20 shadow-sm"
-          )}
-        >
-          <img
-            src="/dxmd-mark.png"
-            alt={alt}
-            width={24}
-            height={24}
-            className="w-full h-full object-contain"
-          />
-        </span>
-        <span className={cn("hidden sm:inline-flex items-center", pillClass)}>
-          <img
-            src="/logo-horizol.png"
-            alt={alt}
-            width={150}
-            height={28}
-            className={cn("h-6 w-auto object-contain", imgClassName)}
-          />
-        </span>
+        <img
+          src="/dxmd-mark.png"
+          alt={alt}
+          width={26}
+          height={26}
+          className="sm:hidden h-6.5 w-6.5 object-contain"
+        />
+        <img
+          src={horizontalSrc}
+          alt={alt}
+          width={150}
+          height={28}
+          className={cn("hidden sm:block h-6.5 w-auto object-contain", imgClassName)}
+        />
       </span>
     );
   }
 
   return (
-    <span className={cn("inline-flex items-center shrink-0", pillClass, className)}>
+    <span className={cn("inline-flex items-center shrink-0", className)}>
       <img
-        src="/logo-horizol.png"
+        src={horizontalSrc}
         alt={alt}
         width={171}
         height={32}

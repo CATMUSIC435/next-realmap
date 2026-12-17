@@ -297,3 +297,49 @@ export function sanitizeHtml(html?: string | null): string {
       '$1="#"'
     );
 }
+
+/**
+ * Extracts a safe, readable message from an unknown thrown value.
+ */
+export function getErrorMessage(error: unknown, fallback = "Đã xảy ra lỗi"): string {
+  if (error instanceof Error && error.message) return error.message;
+  if (typeof error === "string" && error.trim()) return error;
+  return fallback;
+}
+
+/**
+ * Checks whether an error was caused by an aborted/cancelled fetch request.
+ */
+export function isAbortError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const name = "name" in error ? String((error as { name?: unknown }).name) : "";
+  return name === "AbortError";
+}
+
+/**
+ * Formats a Date or ISO date string using Vietnamese locale conventions.
+ */
+export function formatDateVi(
+  value?: string | Date | null,
+  options?: { withTime?: boolean; fallback?: string }
+): string {
+  const fallback = options?.fallback ?? "";
+  if (!value) return fallback;
+  try {
+    const date = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(date.getTime())) return fallback;
+    if (options?.withTime) {
+      return new Intl.DateTimeFormat("vi-VN", {
+        dateStyle: "short",
+        timeStyle: "short",
+      }).format(date);
+    }
+    return new Intl.DateTimeFormat("vi-VN", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    }).format(date);
+  } catch {
+    return fallback;
+  }
+}

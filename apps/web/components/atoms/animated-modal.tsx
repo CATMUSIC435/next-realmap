@@ -25,7 +25,7 @@ export default function AnimatedModal({ isOpen, onClose, children }: AnimatedMod
             animate={{ scale: 1, opacity: 1, y: 0 }}
             exit={{ scale: 0.8, opacity: 0, y: 40 }}
             transition={{ duration: 0.3, ease: 'easeOut' }}
-            onClick={(e: any) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
           >
             {children}
           </motion.div>

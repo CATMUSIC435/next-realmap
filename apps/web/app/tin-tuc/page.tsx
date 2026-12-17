@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import NewsHeader from "@/components/news/NewsHeader";
+import SiteFooter from "@/components/layout/SiteFooter";
 import NewsDirectoryClient from "@/components/news/NewsDirectoryClient";
 import { fetchNewsCategories, fetchNewsPage } from "@dxmd/wp-client/news";
 import { fetchProjectList } from "@dxmd/wp-client/projects";
@@ -68,30 +68,7 @@ export default async function NewsPage() {
         />
       </main>
 
-      <footer className="mt-14 bg-slate-900 text-slate-400 border-t border-slate-800">
-        <div className="max-w-[1560px] mx-auto px-4 sm:px-6 lg:px-10 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
-          <div className="flex items-center gap-2.5">
-            <img src="/dxmd-mark.png" alt="DXMD" width={20} height={20} className="w-5 h-5 object-contain" />
-            <span className="font-semibold text-slate-200">
-              © 2026 CÔNG TY CỔ PHẦN DXMD VIỆT NAM
-            </span>
-          </div>
-          <div className="flex items-center gap-4">
-            <Link href="/" className="hover:text-white transition-colors">
-              Bản đồ 3D
-            </Link>
-            <Link href="/tin-tuc" className="hover:text-white transition-colors">
-              Tin tức
-            </Link>
-            <Link href="/avatar" className="hover:text-white transition-colors">
-              Tạo Avatar
-            </Link>
-            <Link href="/invitations" className="hover:text-white transition-colors">
-              Thư mời
-            </Link>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

@@ -1,9 +1,11 @@
 "use client";
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Share2, Facebook, Twitter, Copy, Check, MessageCircle, QrCode } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { Dialog, DialogContent, DialogTitle } from "@dxmd/ui/dialog";
 import { SITE_URL } from "@dxmd/shared/utils";
+import { useCurrentUrl } from "@/hooks/useCurrentUrl";
+import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 
 interface ProjectShareButtonProps {
   slug: string;
@@ -17,21 +19,12 @@ export default function ProjectShareButton({
   title,
   urlSyncKey,
 }: ProjectShareButtonProps) {
+  void urlSyncKey;
   const [isOpen, setIsOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [showQr, setShowQr] = useState(false);
-  const [currentUrl, setCurrentUrl] = useState(`${SITE_URL}/du-an/${slug}`);
+  const currentUrl = useCurrentUrl(`${SITE_URL}/du-an/${slug}`);
+  const { copied, copy } = useCopyToClipboard(2000);
   const menuRef = useRef<HTMLDivElement>(null);
-
-  const syncCurrentUrl = useCallback(() => {
-    if (typeof window !== "undefined") {
-      setCurrentUrl(window.location.href);
-    }
-  }, []);
-
-  useEffect(() => {
-    syncCurrentUrl();
-  }, [syncCurrentUrl, slug, urlSyncKey]);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -49,16 +42,9 @@ export default function ProjectShareButton({
     zalo: `https://zalo.me/share?url=${encodeURIComponent(currentUrl)}`,
   };
 
-  const handleCopy = async () => {
-    syncCurrentUrl();
+  const handleCopy = () => {
     const urlToCopy = typeof window !== "undefined" ? window.location.href : currentUrl;
-    try {
-      await navigator.clipboard.writeText(urlToCopy);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch (e) {
-      console.error("Copy failed", e);
-    }
+    void copy(urlToCopy);
   };
 
   return (
@@ -68,7 +54,6 @@ export default function ProjectShareButton({
     >
       <button
         onClick={() => {
-          syncCurrentUrl();
           setIsOpen((prev) => !prev);
         }}
         className={`w-9 h-9 sm:w-11 sm:h-11 rounded-xl shadow-lg border backdrop-blur-md flex items-center justify-center transition-all z-10 ${
@@ -132,7 +117,6 @@ export default function ProjectShareButton({
 
         <button
           onClick={() => {
-            syncCurrentUrl();
             setIsOpen(false);
             setShowQr(true);
           }}

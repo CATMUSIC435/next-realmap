@@ -35,7 +35,7 @@ export default async function AvatarMergeListPage() {
   const jsonLd = buildAvatarCollectionJsonLd(templates);
 
   return (
-    <main className="min-h-[calc(100dvh-3.5rem)] text-gray-100 flex flex-col font-sans relative overflow-hidden">
+    <main className="min-h-[calc(100dvh-4rem)] text-gray-100 flex flex-col font-sans relative overflow-hidden">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }}
@@ -44,14 +44,14 @@ export default async function AvatarMergeListPage() {
       <div className="absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-[#c19d68]/40 to-transparent" />
       <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-[720px] h-[360px] bg-[#c19d68]/10 rounded-full blur-3xl pointer-events-none" />
 
-      <div className="flex-1 flex flex-col items-center px-4 sm:px-6 pt-8 sm:pt-12 pb-6 relative z-10 w-full max-w-6xl mx-auto">
+      <div className="flex-1 flex flex-col items-center px-4 sm:px-6 pt-8 sm:pt-12 pb-6 relative z-10 w-full max-w-7xl mx-auto">
         {/* Unified DXMD Hero Header */}
         <div className="text-center mb-8 sm:mb-10 max-w-3xl mx-auto">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/5 border border-[#c19d68]/30 text-[#e2c28d] text-xs font-semibold tracking-wider uppercase mb-4">
             <img src="/dxmd-mark.png" alt="" width={16} height={16} className="w-4 h-4 object-contain" />
             <span>Chiến dịch DXMD Vietnam</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-white mb-3 tracking-tight uppercase font-avo-bold">
+          <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-white mb-3 tracking-tight uppercase">
             Tạo Avatar Chiến Dịch
           </h1>
           <p className="text-gray-300 text-sm sm:text-base leading-relaxed">
@@ -61,7 +61,7 @@ export default async function AvatarMergeListPage() {
 
         {/* Uniform Campaign Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6 w-full">
-          {templates.map((template: any) => (
+          {templates.map((template) => (
             <Link
               href={`/avatar/${template.slug}`}
               key={template.slug}
@@ -97,7 +97,7 @@ export default async function AvatarMergeListPage() {
               {/* Uniform Card Body */}
               <div className="p-4 flex-1 flex flex-col justify-between gap-3 border-t border-white/5">
                 <div className="space-y-1.5">
-                  <h2 className="text-sm font-bold text-white font-avo-bold leading-snug line-clamp-2 min-h-[2.5rem] group-hover:text-[#e2c28d] transition-colors">
+                  <h2 className="text-sm font-bold text-white leading-snug line-clamp-2 min-h-[2.5rem] group-hover:text-[#e2c28d] transition-colors">
                     {template.title}
                   </h2>
                   {template.content && (

@@ -1,17 +1,30 @@
 'use client';
 
 import * as XLSX from 'xlsx';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import DataTableExcel from './data-table-excel';
 import InvitationCardChild, { FormEvent } from '../atoms/invitation-card-child';
 import html2canvas from 'html2canvas';
 
 export default function ImportExcel() {
-  const [data, setData] = useState<any[]>([]);
-  const [isSend, setIsSend] = useState(false)
+  const [data, setData] = useState<FormEvent[]>([]);
+  const [isSend, setIsSend] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
 
-  const handleKeyDown = async (e: KeyboardEvent) => {
+  const handleToggleFullscreen = useCallback(() => {
+    const elem = cardRef.current;
+    if (!elem) return;
+
+    if (!document.fullscreenElement) {
+      elem.requestFullscreen().catch((err) => {
+        console.error('Error trying to enable fullscreen mode:', err);
+      });
+    } else {
+      document.exitFullscreen();
+    }
+  }, []);
+
+  const handleKeyDown = useCallback(async (e: KeyboardEvent) => {
     if (e.key.toLowerCase() === 'e') {
       handleToggleFullscreen();
     }
@@ -24,7 +37,7 @@ export default function ImportExcel() {
           allowTaint: false,
           logging: false,
           backgroundColor: null,
-        })
+        });
         const resizedCanvas = document.createElement('canvas');
         const ctx = resizedCanvas.getContext('2d');
 
@@ -39,32 +52,16 @@ export default function ImportExcel() {
         const base64 = resizedCanvas.toDataURL('image/png');
         const link = document.createElement('a');
         link.download = 'invitation-card.png';
-        // let base64 = canvas.toDataURL('image/png');
         link.href = base64;
         link.click();
       }
     }
-  };
-
+  }, [handleToggleFullscreen]);
 
   useEffect(() => {
-
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
-
-  const handleToggleFullscreen = () => {
-    const elem = cardRef.current;
-    if (!elem) return;
-
-    if (!document.fullscreenElement) {
-      elem.requestFullscreen().catch((err) => {
-        console.error('Error trying to enable fullscreen mode:', err);
-      });
-    } else {
-      document.exitFullscreen();
-    }
-  };
+  }, [handleKeyDown]);
 
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -77,7 +74,7 @@ export default function ImportExcel() {
       const wb = XLSX.read(bstr, { type: 'binary' });
       const wsname = wb.SheetNames[0];
       const ws = wb.Sheets[wsname];
-      const jsonData = XLSX.utils.sheet_to_json(ws);
+      const jsonData = XLSX.utils.sheet_to_json<FormEvent>(ws);
       console.log(jsonData);
 
       setData(jsonData);

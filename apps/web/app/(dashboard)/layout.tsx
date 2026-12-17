@@ -32,7 +32,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         ${isMobileMenuOpen ? 'translate-x-0 w-64' : '-translate-x-full w-64'} 
         md:translate-x-0 ${isCollapsed ? 'md:w-20' : 'md:w-64'}`
       }>
-        <div className="p-4 border-b border-white/10 flex items-center justify-between relative">
+        <div className="h-16 px-4 border-b border-white/10 flex items-center justify-between relative shrink-0">
           <CrossZoneLink
             href="/dashboard"
             className={`flex items-center min-w-0 ${isCollapsed ? 'md:mx-auto' : ''}`}
@@ -45,11 +45,11 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             />
           </CrossZoneLink>
           
-          <button onClick={() => setIsCollapsed(!isCollapsed)} className="hidden md:flex absolute -right-3 top-7 bg-[#162a40] text-white p-1 rounded-full border border-white/10 hover:bg-[#c19d68] transition-colors z-20 shadow-lg">
+          <button type="button" onClick={() => setIsCollapsed(!isCollapsed)} aria-label={isCollapsed ? 'Mở rộng menu' : 'Thu gọn menu'} className="hidden md:flex absolute -right-3 top-1/2 -translate-y-1/2 bg-[#162a40] text-white p-1 rounded-full border border-white/10 hover:bg-[#c19d68] hover:text-[#0a1520] transition-colors z-20 shadow-lg">
             {isCollapsed ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}
           </button>
           
-          <button onClick={() => setIsMobileMenuOpen(false)} className="md:hidden text-gray-400 hover:text-white">
+          <button type="button" onClick={() => setIsMobileMenuOpen(false)} aria-label="Đóng menu" className="md:hidden text-gray-400 hover:text-white">
             <X size={24} />
           </button>
         </div>
@@ -124,9 +124,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
       {/* Main Content */}
       <main className={`flex-1 flex flex-col min-h-screen min-w-0 relative z-0 transition-all duration-300 ${isCollapsed ? 'md:ml-20' : 'md:ml-64'}`}>
-        <header className="md:hidden border-b border-white/10 bg-[#0e1e2e] p-4 flex items-center justify-between sticky top-0 z-30">
+        <header className="md:hidden h-16 border-b border-white/10 bg-[#0e1e2e] px-4 flex items-center justify-between sticky top-0 z-30">
           <DxmdLogo variant="horizontal" onDark imgClassName="h-6" />
-          <button onClick={() => setIsMobileMenuOpen(true)} className="text-gray-400 hover:text-white p-1">
+          <button type="button" onClick={() => setIsMobileMenuOpen(true)} aria-label="Mở menu quản trị" className="text-gray-400 hover:text-white p-1">
             <Menu size={24} />
           </button>
         </header>

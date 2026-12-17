@@ -46,7 +46,9 @@ export default function MapBox({ lat, lng, initialProjects }: MapBoxProps) {
   const [mapStyle, setMapStyle] = useState<"streets" | "satellite">("streets");
   const [is3D, setIs3D] = useState(false);
   const is3DRef = useRef(false);
-  is3DRef.current = is3D;
+  useEffect(() => {
+    is3DRef.current = is3D;
+  }, [is3D]);
   const [isCompareOpen, setIsCompareOpen] = useState(false);
   const [isLocating, setIsLocating] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -144,9 +146,11 @@ export default function MapBox({ lat, lng, initialProjects }: MapBoxProps) {
 
   // Trigger GPS automatically if user types "gần tôi"
   useEffect(() => {
-    if (smartSearch.wantsNearMe && !userCoords && !isLocating) {
+    if (!smartSearch.wantsNearMe || userCoords || isLocating) return;
+    const timer = window.setTimeout(() => {
       requestUserLocation();
-    }
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [smartSearch.wantsNearMe, userCoords, isLocating, requestUserLocation]);
 
   const filteredProjects = useMemo(() => {

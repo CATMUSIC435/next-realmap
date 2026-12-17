@@ -1,6 +1,7 @@
 "use client";
 import { CrossZoneLink } from "@dxmd/ui/cross-zone-link";
 import { DxmdLogo } from "@dxmd/ui/dxmd-logo";
+import { FallbackImage } from "@dxmd/ui/fallback-image";
 import { useMapStore } from "@/hooks/useMapStore";
 import { Button } from "@dxmd/ui/button";
 import { Input } from "@dxmd/ui/input";
@@ -19,7 +20,7 @@ import {
   Ticket,
   Newspaper,
 } from "lucide-react";
-import { haversineDistanceKm, getOptimizedThumbUrl } from "@dxmd/shared/utils";
+import { DEFAULT_PROJECT_IMAGE, haversineDistanceKm, getOptimizedThumbUrl } from "@dxmd/shared/utils";
 import type { ProjectListItem } from "@dxmd/shared/types/project";
 
 interface ProjectSidebarProps {
@@ -349,8 +350,14 @@ export default function ProjectSidebar({
                   >
                     <div className="relative w-[58px] h-[44px] sm:w-[64px] sm:h-[48px] rounded-lg overflow-hidden shrink-0 shadow-sm border border-gray-100 bg-gray-100">
                       {isSidebarOpen && (
-                        <img
+                        <FallbackImage
                           src={getOptimizedThumbUrl(project.image, 160, 72)}
+                          fallbackSrcs={[
+                            project.image?.startsWith("http")
+                              ? project.image.replace(/^http:\/\//i, "https://")
+                              : null,
+                            DEFAULT_PROJECT_IMAGE,
+                          ]}
                           alt={project.title}
                           loading="lazy"
                           decoding="async"
@@ -427,8 +434,16 @@ export default function ProjectSidebar({
               })}
           </div>
 
-          {/* Quick Links to Integrated Avatar, Invitation & News Suite */}
+          {/* Quick Links matching SiteHeader order */}
           <div className="p-2 border-t border-gray-200/70 bg-gray-50/90 grid grid-cols-3 gap-1 shrink-0">
+            <CrossZoneLink
+              href="/tin-tuc"
+              className="flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-[10px] font-semibold text-gray-700 hover:bg-blue-50 hover:text-blue-700 transition-colors"
+              title="Tin tức thị trường & dự án DXMD Vietnam"
+            >
+              <Newspaper className="w-3.5 h-3.5 text-emerald-600" />
+              <span className="truncate">Tin tức</span>
+            </CrossZoneLink>
             <CrossZoneLink
               href="/avatar"
               className="flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-[10px] font-semibold text-gray-700 hover:bg-blue-50 hover:text-blue-700 transition-colors"
@@ -442,16 +457,8 @@ export default function ProjectSidebar({
               className="flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-[10px] font-semibold text-gray-700 hover:bg-blue-50 hover:text-blue-700 transition-colors"
               title="Tạo Thư Mời Sự Kiện"
             >
-              <Ticket className="w-3.5 h-3.5 text-blue-600" />
+              <Ticket className="w-3.5 h-3.5 text-indigo-600" />
               <span className="truncate">Thư mời</span>
-            </CrossZoneLink>
-            <CrossZoneLink
-              href="/tin-tuc"
-              className="flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-[10px] font-semibold text-gray-700 hover:bg-blue-50 hover:text-blue-700 transition-colors"
-              title="Tin tức thị trường & dự án DXMD Vietnam"
-            >
-              <Newspaper className="w-3.5 h-3.5 text-emerald-600" />
-              <span className="truncate">Tin tức</span>
             </CrossZoneLink>
           </div>
         </div>

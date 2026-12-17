@@ -1,15 +1,12 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Facebook, QrCode, Globe, X } from 'lucide-react';
+import { useCurrentUrl } from '@/hooks/useCurrentUrl';
 
 export default function ShareButtons() {
-  const [url, setUrl] = useState('');
+  const url = useCurrentUrl();
   const [showQR, setShowQR] = useState(false);
-
-  useEffect(() => {
-    setUrl(window.location.href);
-  }, []);
 
   const shareFacebook = () => {
     window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`, '_blank', 'width=600,height=400');

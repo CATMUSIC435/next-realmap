@@ -1,5 +1,5 @@
 "use client";
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import mapboxgl from "mapbox-gl";
 import {
   GraduationCap,
@@ -14,9 +14,11 @@ import {
   MapPin,
 } from "lucide-react";
 import { haversineDistanceKm } from "@dxmd/shared/utils";
+import type { AmenityCategoryId } from "@/app/api/nearby-amenities/route";
+import { useNearbyAmenities } from "@/hooks/useApiQueries";
 
 interface NearbyAmenitiesBarProps {
-  mapRef: React.MutableRefObject<mapboxgl.Map | null>;
+  mapRef: React.RefObject<mapboxgl.Map | null>;
   centerLat: number;
   centerLng: number;
   hiddenOnMobile?: boolean;
@@ -47,9 +49,7 @@ export default function NearbyAmenitiesBar({
   hiddenOnMobile = false,
 }: NearbyAmenitiesBarProps) {
   const [isExpanded, setIsExpanded] = useState(false);
-  const [activeCategory, setActiveCategory] = useState<string | null>(null);
-  const [pois, setPois] = useState<PoiItem[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [activeCategory, setActiveCategory] = useState<AmenityCategoryId | null>(null);
   const poiMarkersRef = useRef<mapboxgl.Marker[]>([]);
 
   const clearPoiMarkers = useCallback(() => {
@@ -57,90 +57,78 @@ export default function NearbyAmenitiesBar({
     poiMarkersRef.current = [];
   }, []);
 
+  const { data: rawItems, isFetching: isLoading } = useNearbyAmenities({
+    lat: centerLat,
+    lng: centerLng,
+    radius: 4000,
+    category: activeCategory ?? undefined,
+    enabled: Boolean(activeCategory),
+  });
+
+  const pois: PoiItem[] = useMemo(() => {
+    if (!activeCategory || !rawItems) return [];
+    return rawItems.slice(0, 8).map((f) => ({
+      id: f.id,
+      name: f.name,
+      address: f.address || "",
+      lat: f.lat,
+      lng: f.lng,
+      distanceKm:
+        typeof f.distanceKm === "number"
+          ? f.distanceKm
+          : haversineDistanceKm(
+              { lat: centerLat, lng: centerLng },
+              { lat: f.lat, lng: f.lng }
+            ),
+    }));
+  }, [activeCategory, rawItems, centerLat, centerLng]);
+
   useEffect(() => {
-    return () => clearPoiMarkers();
-  }, [clearPoiMarkers]);
-
-  const handleSelectCategory = async (categoryId: string) => {
-    if (activeCategory === categoryId) {
-      setActiveCategory(null);
-      setPois([]);
-      clearPoiMarkers();
-      return;
-    }
-
-    const cat = CATEGORIES.find((c) => c.id === categoryId);
-    if (!cat) return;
-
-    setActiveCategory(categoryId);
-    setIsLoading(true);
     clearPoiMarkers();
+    if (!activeCategory || pois.length === 0) return;
 
-    try {
-      const res = await fetch(
-        `/api/nearby-amenities?lat=${centerLat}&lng=${centerLng}&radius=4000&category=${encodeURIComponent(cat.id)}`
-      );
-      const json = await res.json();
-      const rawItems = Array.isArray(json.items) ? json.items : [];
+    const cat = CATEGORIES.find((c) => c.id === activeCategory);
+    const map = mapRef.current;
+    if (!cat || !map) return;
 
-      const items: PoiItem[] = rawItems.slice(0, 8).map((f: any) => ({
-        id: f.id,
-        name: f.name,
-        address: f.address || "",
-        lat: f.lat,
-        lng: f.lng,
-        distanceKm:
-          typeof f.distanceKm === "number"
-            ? f.distanceKm
-            : haversineDistanceKm(
-                { lat: centerLat, lng: centerLng },
-                { lat: f.lat, lng: f.lng }
-              ),
-      }));
+    const bounds = new mapboxgl.LngLatBounds([centerLng, centerLat], [centerLng, centerLat]);
 
-      setPois(items);
+    pois.forEach((poi) => {
+      const el = document.createElement("div");
+      el.className = "cursor-pointer flex flex-col items-center group z-20";
 
-      const map = mapRef.current;
-      if (map && items.length > 0) {
-        const bounds = new mapboxgl.LngLatBounds([centerLng, centerLat], [centerLng, centerLat]);
+      const dot = document.createElement("div");
+      dot.className =
+        "w-7 h-7 rounded-full text-white text-[10px] font-bold flex items-center justify-center shadow-lg border-2 border-white transition-transform group-hover:scale-110";
+      dot.style.backgroundColor = cat.color;
+      dot.innerText = `${poi.distanceKm.toFixed(1)}`;
 
-        items.forEach((poi) => {
-          const el = document.createElement("div");
-          el.className = "cursor-pointer flex flex-col items-center group z-20";
+      const label = document.createElement("div");
+      label.className =
+        "mt-1 bg-white/95 text-gray-900 text-[10px] font-semibold px-2 py-0.5 rounded-full shadow border border-gray-200 whitespace-nowrap max-w-[140px] truncate";
+      label.innerText = poi.name;
 
-          const dot = document.createElement("div");
-          dot.className =
-            "w-7 h-7 rounded-full text-white text-[10px] font-bold flex items-center justify-center shadow-lg border-2 border-white transition-transform group-hover:scale-110";
-          dot.style.backgroundColor = cat.color;
-          dot.innerText = `${poi.distanceKm.toFixed(1)}`;
+      el.appendChild(dot);
+      el.appendChild(label);
 
-          const label = document.createElement("div");
-          label.className =
-            "mt-1 bg-white/95 text-gray-900 text-[10px] font-semibold px-2 py-0.5 rounded-full shadow border border-gray-200 whitespace-nowrap max-w-[140px] truncate";
-          label.innerText = poi.name;
+      const marker = new mapboxgl.Marker({ element: el })
+        .setLngLat([poi.lng, poi.lat])
+        .addTo(map);
+      poiMarkersRef.current.push(marker);
+      bounds.extend([poi.lng, poi.lat]);
+    });
 
-          el.appendChild(dot);
-          el.appendChild(label);
+    map.fitBounds(bounds, {
+      padding: { top: 100, bottom: 160, left: 60, right: 60 },
+      maxZoom: 15,
+      duration: 800,
+    });
 
-          const marker = new mapboxgl.Marker({ element: el })
-            .setLngLat([poi.lng, poi.lat])
-            .addTo(map);
-          poiMarkersRef.current.push(marker);
-          bounds.extend([poi.lng, poi.lat]);
-        });
+    return () => clearPoiMarkers();
+  }, [activeCategory, pois, mapRef, centerLat, centerLng, clearPoiMarkers]);
 
-        map.fitBounds(bounds, {
-          padding: { top: 100, bottom: 160, left: 60, right: 60 },
-          maxZoom: 15,
-          duration: 800,
-        });
-      }
-    } catch (err) {
-      console.error("Nearby POI fetch failed:", err);
-      setPois([]);
-    } finally {
-      setIsLoading(false);
-    }
+  const handleSelectCategory = (categoryId: AmenityCategoryId) => {
+    setActiveCategory((prev) => (prev === categoryId ? null : categoryId));
   };
 
   return (
@@ -168,7 +156,6 @@ export default function NearbyAmenitiesBar({
               onClick={() => {
                 setIsExpanded(false);
                 setActiveCategory(null);
-                setPois([]);
                 clearPoiMarkers();
               }}
               className="text-gray-400 hover:text-gray-700 p-0.5 rounded-full"

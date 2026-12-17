@@ -5,9 +5,8 @@ import { Metadata } from 'next';
 import { db } from "@dxmd/db/drizzle";
 import { invitationTemplates } from "@dxmd/db/schema";
 import { desc } from 'drizzle-orm';
-import { connection } from 'next/server';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: 'Tạo Thư Mời Sự Kiện',
@@ -42,21 +41,20 @@ async function getTemplates() {
 }
 
 export default async function InvitationsListPage() {
-  await connection();
   const templates = await getTemplates();
 
   return (
-    <main className="min-h-[calc(100dvh-3.5rem)] text-gray-100 flex flex-col font-sans relative overflow-hidden">
+    <main className="min-h-[calc(100dvh-4rem)] text-gray-100 flex flex-col font-sans relative overflow-hidden">
       <div className="absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-[#c19d68]/40 to-transparent" />
       <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-[720px] h-[360px] bg-[#c19d68]/10 rounded-full blur-3xl pointer-events-none" />
 
-      <div className="flex-1 flex flex-col items-center px-4 sm:px-6 pt-8 sm:pt-12 pb-6 relative z-10 w-full max-w-6xl mx-auto">
+      <div className="flex-1 flex flex-col items-center px-4 sm:px-6 pt-8 sm:pt-12 pb-6 relative z-10 w-full max-w-7xl mx-auto">
         <div className="text-center mb-8 sm:mb-10 max-w-3xl mx-auto">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/5 border border-[#c19d68]/30 text-[#e2c28d] text-xs font-semibold tracking-wider uppercase mb-4">
             <img src="/dxmd-mark.png" alt="" width={16} height={16} className="w-4 h-4 object-contain" />
             <span>Sự kiện DXMD Vietnam</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-white mb-3 tracking-tight uppercase font-avo-bold">
+          <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-white mb-3 tracking-tight uppercase">
             Tạo Thư Mời Sự Kiện
           </h1>
           <p className="text-gray-300 text-sm sm:text-base leading-relaxed">
@@ -65,7 +63,7 @@ export default async function InvitationsListPage() {
         </div>
 
         <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-8 w-full">
-          {templates.map((template: any) => (
+          {templates.map((template) => (
             <Link
               href={`/invitations/${template.slug}`}
               key={template.slug}
@@ -88,7 +86,7 @@ export default async function InvitationsListPage() {
                 )}
 
                 <div className="absolute bottom-0 left-0 right-0 p-3 md:p-6 z-20 transform translate-y-2 group-hover:translate-y-0 transition-transform duration-500 bg-gradient-to-t from-[#050a10] to-transparent pt-12">
-                  <h2 className="text-base md:text-xl font-bold text-white mb-1 md:mb-2 font-avo-bold leading-tight line-clamp-2">
+                  <h2 className="text-base md:text-xl font-bold text-white mb-1 md:mb-2 leading-tight line-clamp-2">
                     {template.name}
                   </h2>
                   <p className="text-[#e5e5e5] text-xs md:text-sm line-clamp-1 mb-2 opacity-80">{template.title}</p>

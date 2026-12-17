@@ -14,6 +14,13 @@ const nextConfig: NextConfig = {
   experimental: {
     cpus: 2,
     staticGenerationMaxConcurrency: 2,
+    optimizePackageImports: [
+      "lucide-react",
+      "framer-motion",
+      "@tanstack/react-table",
+      "@tanstack/react-query",
+      "radix-ui",
+    ],
     serverActions: {
       bodySizeLimit: "10mb",
       allowedOrigins: ["dxmd.vn", "www.dxmd.vn"],

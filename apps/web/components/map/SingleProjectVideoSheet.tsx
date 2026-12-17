@@ -1,5 +1,5 @@
 "use client";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { Dialog, DialogContent, DialogTitle } from "@dxmd/ui/dialog";
 import { DEFAULT_PROJECT_IMAGE, slugify } from "@dxmd/shared/utils";
@@ -18,6 +18,7 @@ import {
   Play,
 } from "lucide-react";
 import type { ProjectDetail, ProjectEvent } from "@dxmd/shared/types/project";
+import { useLinkPreview } from "@/hooks/useApiQueries";
 
 interface SingleProjectVideoSheetProps {
   slug: string;
@@ -26,19 +27,11 @@ interface SingleProjectVideoSheetProps {
   projectData?: ProjectDetail;
 }
 
-interface LinkPreviewData {
-  title?: string;
-  image?: string;
-  description?: string;
-}
-
 interface NormalizedYoutubeItem {
   id: string;
   title?: string;
   thumbnail?: string;
 }
-
-const linkPreviewCache = new Map<string, LinkPreviewData>();
 
 function LiteYoutubeEmbed({
   item,
@@ -147,37 +140,7 @@ function NewsCard({
     domain = "tin-tuc";
   }
 
-  const cached = linkPreviewCache.get(validLink) || null;
-  const [data, setData] = useState<LinkPreviewData | null>(cached);
-  const [loading, setLoading] = useState(!cached);
-
-  useEffect(() => {
-    if (linkPreviewCache.has(validLink)) {
-      setData(linkPreviewCache.get(validLink) || null);
-      setLoading(false);
-      return;
-    }
-
-    let cancelled = false;
-    const fetchLinkPreview = async () => {
-      try {
-        const res = await fetch(`/api/link-preview?url=${encodeURIComponent(validLink)}`);
-        const result = await res.json();
-        if (!cancelled && result && !result.error) {
-          linkPreviewCache.set(validLink, result);
-          setData(result);
-        }
-      } catch (err) {
-        console.error("Lỗi tải thông tin bài báo:", err);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    };
-    fetchLinkPreview();
-    return () => {
-      cancelled = true;
-    };
-  }, [validLink]);
+  const { data, isLoading: loading } = useLinkPreview(validLink);
 
   const displayTitle = data?.title || getNewsTitle(validLink, idx);
 
@@ -377,11 +340,13 @@ const SingleProjectVideoSheet = ({
   }
 
   const firstAvailableTab = navTabs.find((t) => t.count > 0)?.id || "video";
-  const [activeTab, setActiveTab] = useState(firstAvailableTab);
-
-  useEffect(() => {
-    if (isOpen) setActiveTab(firstAvailableTab);
-  }, [isOpen, firstAvailableTab]);
+  const tabResetKey = `${isOpen}-${firstAvailableTab}`;
+  const [tabState, setTabState] = useState<{ key: string; tab: string }>({
+    key: tabResetKey,
+    tab: firstAvailableTab,
+  });
+  const activeTab = tabState.key === tabResetKey ? tabState.tab : firstAvailableTab;
+  const setActiveTab = (tab: string) => setTabState({ key: tabResetKey, tab });
 
   const getNewsTitle = (url: string, index: number) => {
     try {

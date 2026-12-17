@@ -58,8 +58,8 @@ export default function TemplatePreview() {
     const dx = e.clientX - dragStartX;
     const dy = e.clientY - dragStartY;
 
-    let newX = initialX + dx;
-    let newY = initialY + dy;
+    const newX = initialX + dx;
+    const newY = initialY + dy;
 
     if (draggingElement === 'text') {
       handleChange('text_position_x', transformFromCanvas(newX));

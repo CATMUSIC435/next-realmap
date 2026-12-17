@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   GraduationCap,
   Hospital,
@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { Button } from "@dxmd/ui/button";
 import type { AmenityCategoryId, NearbyAmenityItem } from "@/app/api/nearby-amenities/route";
+import { useNearbyAmenities } from "@/hooks/useApiQueries";
 
 interface NearbyAmenitiesPanelProps {
   projectTitle: string;
@@ -83,8 +84,6 @@ const RADIUS_OPTIONS = [
   { value: 5000, label: "5 km" },
 ];
 
-const amenitiesCache = new Map<string, NearbyAmenityItem[]>();
-
 export default function NearbyAmenitiesPanel({
   projectTitle,
   lat,
@@ -93,54 +92,19 @@ export default function NearbyAmenitiesPanel({
 }: NearbyAmenitiesPanelProps) {
   const [radius, setRadius] = useState(3000);
   const [selectedCategory, setSelectedCategory] = useState<"all" | AmenityCategoryId>("all");
-  const [items, setItems] = useState<NearbyAmenityItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [reloadNonce, setReloadNonce] = useState(0);
 
-  const cacheKey = `${lat.toFixed(4)},${lng.toFixed(4)}:${radius}`;
+  const {
+    data: items = [],
+    isPending,
+    isFetching,
+    isError,
+    refetch,
+  } = useNearbyAmenities({ lat, lng, radius });
 
-  useEffect(() => {
-    const cached = amenitiesCache.get(cacheKey);
-    if (cached && reloadNonce === 0) {
-      setItems(cached);
-      setIsLoading(false);
-      setError(null);
-      return;
-    }
-
-    let cancelled = false;
-    const loadAmenities = async () => {
-      setIsLoading(true);
-      setError(null);
-      try {
-        const res = await fetch(
-          `/api/nearby-amenities?lat=${lat}&lng=${lng}&radius=${radius}`
-        );
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = await res.json();
-        const fetched: NearbyAmenityItem[] = Array.isArray(json.items) ? json.items : [];
-        if (fetched.length > 0) {
-          amenitiesCache.set(cacheKey, fetched);
-        }
-        if (!cancelled) {
-          setItems(fetched);
-        }
-      } catch (err) {
-        console.error("Failed to fetch nearby amenities:", err);
-        if (!cancelled) {
-          setError("Không thể tải tiện ích xung quanh lúc này. Vui lòng thử lại.");
-        }
-      } finally {
-        if (!cancelled) setIsLoading(false);
-      }
-    };
-
-    loadAmenities();
-    return () => {
-      cancelled = true;
-    };
-  }, [cacheKey, lat, lng, radius, reloadNonce]);
+  const isLoading = isPending || (isFetching && items.length === 0);
+  const error = isError
+    ? "Không thể tải tiện ích xung quanh lúc này. Vui lòng thử lại."
+    : null;
 
   const countsByCategory = useMemo(() => {
     const map = new Map<AmenityCategoryId, number>();
@@ -244,7 +208,7 @@ export default function NearbyAmenitiesPanel({
           <Button
             size="sm"
             variant="outline"
-            onClick={() => setReloadNonce((n) => n + 1)}
+            onClick={() => void refetch()}
             className="rounded-xl flex items-center gap-1.5"
           >
             <RotateCcw className="w-3.5 h-3.5" />

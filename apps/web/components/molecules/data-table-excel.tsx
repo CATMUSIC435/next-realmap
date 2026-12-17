@@ -1,41 +1,33 @@
 'use client';
 
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@dxmd/ui/table";
+import { useMemo } from 'react';
+import { DataTable, type DataTableColumnDef } from '@dxmd/ui/data-table';
 
-export default function DataTableExcel({ data }: { data: any[] }) {
-  if (!data || data.length === 0) return <p className="text-gray-500">Không có dữ liệu</p>;
+export default function DataTableExcel<T extends Record<string, unknown>>({ data }: { data: T[] }) {
+  const columns = useMemo<DataTableColumnDef<T>[]>(() => {
+    if (!data || data.length === 0) return [];
+    return Object.keys(data[0]).map((key) => ({
+      id: key,
+      accessorFn: (row) => String(row[key] ?? ''),
+      header: () => <span className="capitalize">{key}</span>,
+    }));
+  }, [data]);
 
-  const headers = Object.keys(data[0]);
+  if (!data || data.length === 0) {
+    return <p className="text-gray-500">Không có dữ liệu</p>;
+  }
 
   return (
-    <div className="overflow-x-auto border rounded shadow mt-4">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            {headers.map((key) => (
-              <TableHead key={key} className="capitalize">
-                {key}
-              </TableHead>
-            ))}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {data.map((row, idx) => (
-            <TableRow key={idx}>
-              {headers.map((key) => (
-                <TableCell key={key}>{row[key]}</TableCell>
-              ))}
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
+    <DataTable
+      data={data}
+      columns={columns}
+      variant="light"
+      title="Dữ liệu Excel"
+      searchable
+      searchPlaceholder="Tìm kiếm trong bảng..."
+      pageSize={15}
+      pageSizeOptions={[15, 30, 50]}
+      className="mt-4"
+    />
   );
 }

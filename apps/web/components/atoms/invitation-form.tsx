@@ -13,6 +13,32 @@ function FieldInfo({ field }: { field: AnyFieldApi }) {
   );
 }
 
+function FormValuesSync({
+  name,
+  role,
+  company,
+  onCallBack,
+}: {
+  name: string;
+  role: string;
+  company: string;
+  onCallBack: (value: InvitationFormData) => void;
+}) {
+  const callbackRef = React.useRef(onCallBack);
+  React.useEffect(() => {
+    callbackRef.current = onCallBack;
+  }, [onCallBack]);
+
+  React.useEffect(() => {
+    callbackRef.current({
+      name,
+      title: [role, company].filter(Boolean).join('\n'),
+    });
+  }, [name, role, company]);
+
+  return null;
+}
+
 type InvitationFormProps = {
   onCallBack: (value: InvitationFormData) => void;
   hasCompany?: boolean;
@@ -54,7 +80,8 @@ export default function InvitationForm({ onCallBack, hasCompany = true }: Invita
                     ? 'Tên phải có ít nhất 2 ký tự'
                     : undefined,
             }}
-            children={(field) => (
+          >
+            {(field) => (
               <>
                 <div>
                   <label htmlFor={field.name} className="block text-sm font-medium text-white mb-1.5">
@@ -73,7 +100,7 @@ export default function InvitationForm({ onCallBack, hasCompany = true }: Invita
                 <FieldInfo field={field} />
               </>
             )}
-          />
+          </form.Field>
         </div>
 
         <div className="mb-2 flex flex-col gap-4">
@@ -83,7 +110,8 @@ export default function InvitationForm({ onCallBack, hasCompany = true }: Invita
               onChange: ({ value }) =>
                 !value ? 'Vui lòng nhập chức vụ' : undefined,
             }}
-            children={(field) => (
+          >
+            {(field) => (
               <>
                 <div>
                   <label htmlFor={field.name} className="block text-sm font-medium text-white mb-1.5">
@@ -102,12 +130,11 @@ export default function InvitationForm({ onCallBack, hasCompany = true }: Invita
                 <FieldInfo field={field} />
               </>
             )}
-          />
+          </form.Field>
 
           {hasCompany && (
-            <form.Field
-              name="company"
-              children={(field) => (
+            <form.Field name="company">
+              {(field) => (
                 <>
                   <div>
                     <label htmlFor={field.name} className="block text-sm font-medium text-white mb-1.5">
@@ -125,26 +152,23 @@ export default function InvitationForm({ onCallBack, hasCompany = true }: Invita
                   </div>
                 </>
               )}
-            />
+            </form.Field>
           )}
         </div>
 
-        <form.Subscribe
-          selector={(state) => state.values}
-          children={(values) => {
-            React.useEffect(() => {
-              onCallBack({
-                name: values.name,
-                title: [values.role, values.company].filter(Boolean).join('\n')
-              });
-            }, [values.name, values.role, values.company]);
-            return null;
-          }}
-        />
+        <form.Subscribe selector={(state) => state.values}>
+          {(values) => (
+            <FormValuesSync
+              name={values.name}
+              role={values.role}
+              company={values.company}
+              onCallBack={onCallBack}
+            />
+          )}
+        </form.Subscribe>
 
-        <form.Subscribe
-          selector={(state) => [state.canSubmit, state.isSubmitting]}
-          children={([canSubmit, isSubmitting]) => (
+        <form.Subscribe selector={(state) => [state.canSubmit, state.isSubmitting]}>
+          {([canSubmit, isSubmitting]) => (
             <button
               type="submit"
               disabled={!canSubmit}
@@ -159,7 +183,7 @@ export default function InvitationForm({ onCallBack, hasCompany = true }: Invita
               {isSubmitting ? 'Đang tạo...' : 'Tạo thư'}
             </button>
           )}
-        />
+        </form.Subscribe>
       </form>
     </div>
   );

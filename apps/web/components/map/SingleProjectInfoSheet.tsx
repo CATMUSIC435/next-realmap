@@ -1,5 +1,5 @@
 "use client";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Sheet, SheetContent, SheetTitle } from "@dxmd/ui/sheet";
 import { Dialog, DialogContent, DialogTitle } from "@dxmd/ui/dialog";
 import Image from "next/image";
@@ -41,11 +41,17 @@ const SingleProjectInfoSheet = ({
   onOpenChange,
   onFocusAmenityOnMap,
 }: SingleProjectInfoSheetProps) => {
-  const [activeTab, setActiveTab] = useState("tong-quan");
+  const tabResetKey = `${projectData.id}-${isOpen}`;
+  const [tabState, setTabState] = useState<{ key: string; tab: string }>({
+    key: tabResetKey,
+    tab: "tong-quan",
+  });
+  const activeTab = tabState.key === tabResetKey ? tabState.tab : "tong-quan";
+  const setActiveTab = (tab: string) => setTabState({ key: tabResetKey, tab });
   const [lightboxImages, setLightboxImages] = useState<LightboxImage[]>([]);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
-  const acf = projectData?.acf || {};
+  const acf = useMemo(() => projectData.acf || {}, [projectData.acf]);
   const faqs = useMemo(
     () => buildProjectFaqs(projectData, { lat, lng }),
     [projectData, lat, lng]
@@ -72,12 +78,6 @@ const SingleProjectInfoSheet = ({
     list.push({ id: "lien-he", label: "Liên hệ & FAQ" });
     return list;
   }, [acf]);
-
-  useEffect(() => {
-    if (isOpen) {
-      setActiveTab("tong-quan");
-    }
-  }, [isOpen, projectData.id]);
 
   const openLightbox = (images: LightboxImage[], index = 0) => {
     setLightboxImages(images);

@@ -1,10 +1,19 @@
 "use client";
 import { useState, useRef, useCallback, useEffect } from "react";
 import mapboxgl from "mapbox-gl";
-import { formatDuration } from "@dxmd/shared/utils";
+import { formatDuration, isAbortError } from "@dxmd/shared/utils";
+import { fetchJson } from "@/lib/http";
+
+interface MapboxDirectionsResponse {
+  routes?: Array<{
+    geometry: GeoJSON.LineString;
+    distance?: number;
+    duration?: number;
+  }>;
+}
 
 interface UseMapboxRoutingOptions {
-  mapRef: React.MutableRefObject<mapboxgl.Map | null>;
+  mapRef: React.RefObject<mapboxgl.Map | null>;
   getTargetCoords: () => { tLat: number; tLng: number };
   destinationLabel: string;
   routeColor?: string;
@@ -19,6 +28,7 @@ export function useMapboxRouting({
   const userMarkerRef = useRef<mapboxgl.Marker | null>(null);
   const userLocationRef = useRef<{ lng: number; lat: number } | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const routeAbortRef = useRef<AbortController | null>(null);
 
   const [isRouting, setIsRouting] = useState(false);
   const [routeDistance, setRouteDistance] = useState<string | null>(null);
@@ -35,13 +45,17 @@ export function useMapboxRouting({
     }, 3500);
   }, []);
 
+  const dismissToast = useCallback(() => setToastMessage(null), []);
+
   useEffect(() => {
     return () => {
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      routeAbortRef.current?.abort();
     };
   }, []);
 
   const clearRoute = useCallback(() => {
+    routeAbortRef.current?.abort();
     const map = mapRef.current;
     if (userMarkerRef.current) {
       userMarkerRef.current.remove();
@@ -66,11 +80,15 @@ export function useMapboxRouting({
       const { tLat, tLng } = getTargetCoords();
       const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
 
+      routeAbortRef.current?.abort();
+      const controller = new AbortController();
+      routeAbortRef.current = controller;
+
       try {
-        const res = await fetch(
-          `https://api.mapbox.com/directions/v5/mapbox/driving/${userLng},${userLat};${tLng},${tLat}?steps=true&geometries=geojson&access_token=${token}`
+        const json = await fetchJson<MapboxDirectionsResponse>(
+          `https://api.mapbox.com/directions/v5/mapbox/driving/${userLng},${userLat};${tLng},${tLat}?steps=true&geometries=geojson&access_token=${token}`,
+          { signal: controller.signal, timeoutMs: 10_000 }
         );
-        const json = await res.json();
         if (!json.routes || json.routes.length === 0) {
           showToast("Không thể tìm thấy đường đi từ vị trí này.");
           return;
@@ -123,6 +141,7 @@ export function useMapboxRouting({
           });
         }
       } catch (err) {
+        if (isAbortError(err)) return;
         console.error("Failed to fetch Mapbox directions:", err);
         showToast("Không thể tải tuyến đường, vui lòng thử lại sau.");
       }
@@ -211,7 +230,7 @@ export function useMapboxRouting({
     setShowManualInput,
     locationError,
     toastMessage,
-    dismissToast: () => setToastMessage(null),
+    dismissToast,
     drawMapboxRoute,
     handleLocationSelected,
     recalculateIfActive,

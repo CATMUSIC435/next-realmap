@@ -1,6 +1,15 @@
 import { NextResponse } from "next/server";
 import dns from "node:dns/promises";
 import { decodeHtmlEntities } from "@dxmd/shared/utils";
+import { TtlLruCache } from "@/lib/api-utils";
+
+interface LinkPreviewResult {
+  title: string;
+  image: string;
+  description: string;
+}
+
+const linkPreviewCache = new TtlLruCache<LinkPreviewResult>(128, 30 * 60 * 1000);
 
 const MAX_HTML_BYTES = 200_000; // 200 KB is plenty for <head> OG/meta tags
 const MAX_URL_LENGTH = 2048;
@@ -117,78 +126,84 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "URL không hợp lệ hoặc không được phép" }, { status: 400 });
   }
 
+  const cacheKey = safeUrl.toString();
+
   try {
-    const res = await fetch(safeUrl.toString(), {
-      headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7",
-      },
-      redirect: "follow",
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      next: { revalidate: 3600 },
+    const preview = await linkPreviewCache.getOrCompute(cacheKey, async () => {
+      const res = await fetch(cacheKey, {
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+          Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7",
+        },
+        redirect: "follow",
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        next: { revalidate: 3600 },
+      });
+
+      // Ensure redirect target also resolves strictly to a public HTTP(S) IP
+      if (res.url && !(await resolveAndValidatePublicUrl(res.url))) {
+        throw new Error("DISALLOWED_REDIRECT");
+      }
+
+      if (!res.ok) {
+        throw new Error(`UPSTREAM_HTTP_${res.status}`);
+      }
+
+      const contentType = res.headers.get("content-type") || "";
+      if (!contentType.includes("text/html") && !contentType.includes("application/xhtml")) {
+        return { title: "", image: "", description: "" };
+      }
+
+      const html = await readPartialText(res, MAX_HTML_BYTES);
+
+      const getMetaProperty = (htmlContent: string, property: string) => {
+        const match =
+          htmlContent.match(
+            new RegExp(
+              `<meta(?:\\s+[a-zA-Z0-9-:]+="[^"]*")*\\s+(?:property|name)=["']${property}["'](?:\\s+[a-zA-Z0-9-:]+="[^"]*")*\\s+content=["']([^"']+)["']`,
+              "i"
+            )
+          ) ||
+          htmlContent.match(
+            new RegExp(
+              `<meta(?:\\s+[a-zA-Z0-9-:]+="[^"]*")*\\s+content=["']([^"']+)["'](?:\\s+[a-zA-Z0-9-:]+="[^"]*")*\\s+(?:property|name)=["']${property}["']`,
+              "i"
+            )
+          );
+        return match ? decodeHtmlEntities(match[1]) : null;
+      };
+
+      let title = getMetaProperty(html, "og:title") || getMetaProperty(html, "twitter:title");
+      if (!title) {
+        const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
+        title = titleMatch ? decodeHtmlEntities(titleMatch[1].trim()) : "";
+      }
+
+      let image = getMetaProperty(html, "og:image") || getMetaProperty(html, "twitter:image") || "";
+      if (image && image.startsWith("/")) {
+        image = `${safeUrl.protocol}//${safeUrl.host}${image}`;
+      }
+
+      const description =
+        getMetaProperty(html, "og:description") || getMetaProperty(html, "description") || "";
+
+      return { title, image, description };
     });
 
-    // Ensure redirect target also resolves strictly to a public HTTP(S) IP
-    if (res.url && !(await resolveAndValidatePublicUrl(res.url))) {
+    return NextResponse.json(preview, {
+      headers: {
+        "Cache-Control": "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400",
+      },
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === "DISALLOWED_REDIRECT") {
       return NextResponse.json({ error: "Đích chuyển hướng không được phép" }, { status: 400 });
     }
-
-    if (!res.ok) {
-      return NextResponse.json(
-        { error: `Không thể truy xuất URL (HTTP ${res.status})` },
-        { status: 502 }
-      );
+    if (error instanceof Error && error.message.startsWith("UPSTREAM_HTTP_")) {
+      return NextResponse.json({ error: "Không thể truy xuất URL" }, { status: 502 });
     }
-
-    const contentType = res.headers.get("content-type") || "";
-    if (!contentType.includes("text/html") && !contentType.includes("application/xhtml")) {
-      return NextResponse.json({ title: "", image: "", description: "" });
-    }
-
-    const html = await readPartialText(res, MAX_HTML_BYTES);
-
-    const getMetaProperty = (htmlContent: string, property: string) => {
-      const match =
-        htmlContent.match(
-          new RegExp(
-            `<meta(?:\\s+[a-zA-Z0-9-:]+="[^"]*")*\\s+(?:property|name)=["']${property}["'](?:\\s+[a-zA-Z0-9-:]+="[^"]*")*\\s+content=["']([^"']+)["']`,
-            "i"
-          )
-        ) ||
-        htmlContent.match(
-          new RegExp(
-            `<meta(?:\\s+[a-zA-Z0-9-:]+="[^"]*")*\\s+content=["']([^"']+)["'](?:\\s+[a-zA-Z0-9-:]+="[^"]*")*\\s+(?:property|name)=["']${property}["']`,
-            "i"
-          )
-        );
-      return match ? decodeHtmlEntities(match[1]) : null;
-    };
-
-    let title = getMetaProperty(html, "og:title") || getMetaProperty(html, "twitter:title");
-    if (!title) {
-      const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
-      title = titleMatch ? decodeHtmlEntities(titleMatch[1].trim()) : "";
-    }
-
-    let image = getMetaProperty(html, "og:image") || getMetaProperty(html, "twitter:image") || "";
-    if (image && image.startsWith("/")) {
-      image = `${safeUrl.protocol}//${safeUrl.host}${image}`;
-    }
-
-    const description =
-      getMetaProperty(html, "og:description") || getMetaProperty(html, "description") || "";
-
-    return NextResponse.json(
-      { title, image, description },
-      {
-        headers: {
-          "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400",
-        },
-      }
-    );
-  } catch (error) {
     console.error("Lỗi khi lấy link preview:", error);
     return NextResponse.json({ error: "Lỗi khi trích xuất dữ liệu" }, { status: 500 });
   }
